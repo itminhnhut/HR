@@ -1,5 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { MoneyInput, MonthInput, NumberInput, OUTLINE_BUTTON } from '../profiles/profileParts';
+import { CommissionEditor } from './CommissionEditor';
 import { kindOf, TAX_OPTIONS, taxCode, taxValue, type NumberKind } from './valueKinds';
 
 /** The input for one setting's value, picked by its kind; it hands back the value as the API stores it. */
@@ -134,6 +135,8 @@ export function ValueEditor(p: {
       return <MonthInput label={p.label} value={typeof p.value === 'string' ? p.value : ''} onChange={p.onChange} />;
     case 'brackets':
       return <BracketsEditor value={p.value} onChange={p.onChange} />;
+    case 'commission':
+      return <CommissionEditor value={p.value} onChange={p.onChange} />;
     case 'choices': {
       const record = isRecord(p.value) ? p.value : {};
       return (

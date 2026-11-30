@@ -97,7 +97,7 @@ export function PayslipSendDrawer(p: PayslipSendDrawerProps) {
   const title = useRef<HTMLHeadingElement>(null);
   const recorded = useRef<ReadonlySet<string>>(new Set());
   const slip = useMemo(() => payslipOnScreen(p.month, person.employeeId), [p.month, person.employeeId]);
-  const mail = payslipMailOf(p.template, list, person, p.me);
+  const mail = payslipMailOf(p.template, list, person, p.me, new Date());
   const html = mailWithPayslipHtml(designedMailHtml(mail.content, mail.details), slip);
   const text = mailWithPayslipText(mail.text, slip);
   const block = sendBlock(list, person);

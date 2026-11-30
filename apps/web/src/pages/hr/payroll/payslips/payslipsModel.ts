@@ -6,6 +6,7 @@ import {
   mailtoUrl,
   outlookComposeUrl,
   payslipMailDetails,
+  payslipReplyByOf,
   renderMailText,
   type HrMe,
   type MailContent,
@@ -149,12 +150,16 @@ export interface PayslipMail {
   mailto: string | null;
 }
 
-/** The payslip mail of one person: the Mẫu thư template filled in, signed by the HR who sends it. */
+/**
+ * The payslip mail of one person: the Mẫu thư template filled in, signed by the HR who sends it. `now` is when HR
+ * makes the mail to send or copy: {Hạn thắc mắc} is the next day.
+ */
 export function payslipMailOf(
   template: MessageTemplate,
   list: Pick<PayslipListDto, 'monthKey' | 'payDate'>,
   person: PayslipPersonDto,
   me: HrMe | null | undefined,
+  now: Date,
 ): PayslipMail {
   const { content, missing } = fillPayslipTemplate(template, {
     fullName: person.fullName,
@@ -164,6 +169,7 @@ export function payslipMailOf(
     hrName: me?.name ?? '',
     hrPhone: me?.phone ?? '',
     company: MAIL_COMPANY.name,
+    replyBy: payslipReplyByOf(now),
   });
   const details = payslipMailDetails({
     name: me?.name ?? '',
@@ -221,7 +227,7 @@ export function payslipTableHtml(slip: Payslip): string {
       return head + lines;
     })
     .join('');
-  // HR's own note first, then the system's, as on the card and in Excel; no row when the payslip has none.
+  // HR's own note, as on the card and in Excel; no row when the payslip has none.
   const notes = slip.notes
     .map(
       (note) =>

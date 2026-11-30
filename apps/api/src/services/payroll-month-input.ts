@@ -247,6 +247,8 @@ export function lineInputOf(args: LineInputArgs): PayrollLineInput | undefined {
       kpiAmount: kpiLevelFor(facts.kpiLevels, config.dates.period, row.leftOn),
       kpiPercent: inputs.kpiPercent,
       block: row.block,
+      // The department of the close, as the block: a move after it does not change the month (commission threshold).
+      department: row.department,
       overtime: overtimeOf(row, config, inputs),
       otherIncome: inputs.otherIncome,
       leavePayout: leaveItemFor(args)?.input,

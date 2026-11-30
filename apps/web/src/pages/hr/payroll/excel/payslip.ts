@@ -44,6 +44,7 @@ export interface Payslip {
   netPay: number;
   /** Null when the month carries no bank details: no transfer line. */
   bank: string | null;
+  /** HR's own note of the person this month; empty when HR wrote none (no automatic note on the payslip). */
   notes: string[];
 }
 
@@ -131,16 +132,17 @@ function deductionSection(line: PayrollExportLine): PayslipSection {
   };
 }
 
-/** (32) on its own lines when HR typed it apart (câu 4); an advance is taken off. */
+/**
+ * (32) for the employee: "Hỗ trợ" with the insurance the company pays for them, "Công ty thu hộ" the refund less the
+ * advance. Together they are (32), so the slip still adds up to net pay. The payroll grid keeps its own (32) columns.
+ */
 function cashSection(line: PayrollExportLine, cash: PayrollCash | undefined): PayslipSection {
   const lines = cash
     ? [
-        moneyLine('Hỗ trợ', cash.support),
-        moneyLine('Hoàn ứng', cash.refund),
-        moneyLine('Tạm ứng', cash.advance > 0 ? -cash.advance : 0),
-        moneyLine('Công ty trả thay BH', line.insurancePaid?.amount ?? 0),
+        moneyLine('Hỗ trợ', cash.support + (line.insurancePaid?.amount ?? 0)),
+        moneyLine('Công ty thu hộ', cash.refund - cash.advance),
       ]
-    : [moneyLine('Hỗ trợ / Hoàn ứng / Tạm ứng', line.cells.cash)];
+    : [moneyLine('Hỗ trợ / Công ty thu hộ', line.cells.cash)];
   return { title: 'Khoản khác (32)', lines };
 }
 
@@ -173,7 +175,7 @@ function headOf(month: PayslipMonth) {
 export function payslipOf(month: PayslipMonth, row: PayrollExportRow): Payslip {
   const { person, line } = row;
   const norm = month.norms.find((n) => n.region === person.region)?.norm ?? 0;
-  const { period, payDate } = month.dates;
+  const { period } = month.dates;
   return {
     ...headOf(month),
     employeeId: person.employeeId,
@@ -187,7 +189,6 @@ export function payslipOf(month: PayslipMonth, row: PayrollExportRow): Payslip {
       ['Khu vực', person.region],
       ['Loại hợp đồng', person.contractName],
       ['Kỳ công', `${dayText(period.from)}–${dayText(period.to)}`],
-      ['Ngày chi trả', dayText(payDate)],
     ],
     sections: [
       daysSection(line, norm),
@@ -199,7 +200,8 @@ export function payslipOf(month: PayslipMonth, row: PayrollExportRow): Payslip {
     ],
     netPay: line.cells.netPay,
     bank: month.isBankUnknown ? null : `${person.bankName ?? 'Chưa có ngân hàng'} · ${lastFour(person.bankAccount)}`,
-    notes: [person.note ?? '', line.insurance.status.note].filter((n) => n.length > 0),
+    // HR's own note only; the automatic insurance note stays in (52) of the payroll file.
+    notes: person.note?.trim() ? [person.note.trim()] : [],
   };
 }
 

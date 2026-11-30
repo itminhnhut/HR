@@ -134,7 +134,7 @@ describe('Ghi chú on the payroll grid', () => {
 });
 
 describe('Ghi chú on the payslip', () => {
-  it('should print HR’s note first, then the automatic notes that are printed', () => {
+  it('should print only HR’s note on the payslip, while the grid keeps the automatic notes after it', () => {
     // Arrange
     const line = { ...withNote('Chờ bổ sung hồ sơ'), note: `${AUTO}; Khối lấy từ hồ sơ nhân viên` };
 
@@ -143,6 +143,17 @@ describe('Ghi chú on the payslip', () => {
 
     // Assert
     expect(fullNoteOf(line)).toBe(`Chờ bổ sung hồ sơ · ${AUTO}`);
-    expect(slip?.notes).toEqual(['Chờ bổ sung hồ sơ', AUTO]);
+    expect(slip?.notes).toEqual(['Chờ bổ sung hồ sơ']);
+  });
+
+  it('should print no note on the payslip when HR wrote none, even with automatic notes', () => {
+    // Arrange
+    const line = { ...withNote(''), note: AUTO };
+
+    // Act
+    const slip = payslipOnScreen(month({ lines: [line] }), 'nv-c');
+
+    // Assert
+    expect(slip?.notes).toEqual([]);
   });
 });

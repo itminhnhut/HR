@@ -126,7 +126,12 @@ export function useHrSignIn() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ email, password }: { email: string; password: string }) => api.hrSignIn(email, password),
-    onSuccess: (me) => qc.setQueryData(keys.hrMe, me),
+    // The answer shows the menu at once; reading /hr/me again keeps rights such as Lương in step with the server.
+    // Not awaited, so signing in does not wait for it; invalidateQueries does not reject (no throwOnError).
+    onSuccess: (me) => {
+      qc.setQueryData(keys.hrMe, me);
+      void qc.invalidateQueries({ queryKey: keys.hrMe });
+    },
   });
 }
 

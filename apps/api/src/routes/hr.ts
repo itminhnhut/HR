@@ -18,7 +18,7 @@ import {
   updateMyProfile,
 } from '../services/hr-users.js';
 import { listMessageTemplates, resetMessageTemplate, saveMessageTemplate } from '../services/message-templates.js';
-import { payrollRightsOf } from '../services/payroll-rights.js';
+import { hrMeWithRights } from '../services/payroll-rights.js';
 import { hrApplicationRoutes } from './hr-applications.js';
 import { hrJobRoutes } from './hr-jobs.js';
 import { hrNewsRoutes } from './hr-news.js';
@@ -31,10 +31,10 @@ export const hrRoutes = new Hono<Env>();
 
 /** HR accounts have their own password (scripts/hr-user.ts creates them). */
 hrRoutes.post('/auth/login', async (c) => {
-  const { db, now } = c.get('deps');
+  const { db, config, now } = c.get('deps');
   const user = await signIn(db, await readJson(c), now(), clientIp(c));
   await setSession(c, 'hr', user.email, { pw: passwordFingerprint(user.passwordHash) });
-  return c.json<HrMe>(toHrMe(user));
+  return c.json<HrMe>(await hrMeWithRights(db, toHrMe(user), config.payrollAdmins, now()));
 });
 
 /** Carries the payroll rights too (same rule as GET /payroll/access), so the web shows "Lương" only to those who have it. */
@@ -42,8 +42,7 @@ hrRoutes.get('/me', async (c) => {
   const me = await currentHr(c);
   if (!me) throw new HttpError(401, 'Chưa đăng nhập.');
   const { db, config, now } = c.get('deps');
-  const rights = await payrollRightsOf(db, me, config.payrollAdmins, now());
-  return c.json<HrMe>({ ...me, ...rights });
+  return c.json<HrMe>(await hrMeWithRights(db, me, config.payrollAdmins, now()));
 });
 
 hrRoutes.post('/logout', (c) => {

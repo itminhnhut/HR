@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../../api';
 import { TooltipProvider } from '../../../vendor/shadcn-grid/components/ui/tooltip';
 import { AbsenceTable } from './AbsenceTable';
@@ -22,8 +22,15 @@ function open(rows: AbsenceRowDto[] = [registered, typed]) {
   );
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  // 12/11/2026: the list opens on the T11 period (26/10–25/11) the lines above fall in.
+  vi.setSystemTime(new Date('2026-11-12T03:00:00.000Z'));
+});
+
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 

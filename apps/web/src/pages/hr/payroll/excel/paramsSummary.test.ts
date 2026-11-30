@@ -86,9 +86,9 @@ describe('the "Tham số" sheet (R8)', () => {
 
     // Assert
     expect(paramRow(sheet, 'Xăng xe + ĐT').slice(0, 2)).toEqual(['Khoản lương', 'Xăng xe + ĐT']);
-    expect(valueOf(sheet, 'Xăng xe + ĐT')).toMatch(
-      /^Chia theo ngày · × tỷ lệ thử việc · Vào lương làm thêm · Miễn thuế\n/,
-    );
+    // Overtime is paid on the time pay and the position allowance only (NĐ 145/2020 Đ.55 k1 a)
+    expect(valueOf(sheet, 'Xăng xe + ĐT')).toMatch(/^Chia theo ngày · × tỷ lệ thử việc · Miễn thuế\n/);
+    expect(valueOf(sheet, 'PC trách nhiệm')).toContain('Vào lương làm thêm');
     // K3: chuyên cần is outside the BH base by default (still a switch in Cấu hình)
     expect(valueOf(sheet, 'Chuyên cần')).toMatch(/^Chia theo ngày · × tỷ lệ thử việc · Lương theo HĐ · /);
     expect(valueOf(sheet, 'Chuyên cần')).not.toContain('Tính BH');
@@ -96,6 +96,17 @@ describe('the "Tham số" sheet (R8)', () => {
     expect(valueOf(sheet, 'HĐ thử việc')).toMatch(/^Không đóng BH · Khấu trừ 10% · Dưới 3 tháng · Thử việc 60 ngày\n/);
     expect(valueOf(sheet, 'D01 Làm tròn')).toMatch(/^Tròn từng ô khi tính\n/);
     expect(valueOf(sheet, 'D15 Vẫn đóng BH tháng có từ 14 ngày không hưởng lương')).toMatch(/^Không\n/);
+  });
+
+  it('should list the KPI commission threshold with its departments, its % and the owner decision', async () => {
+    // Act
+    const sheet = await openSheet([goldenExportMonth()], 'Tham số');
+
+    // Assert
+    expect(paramRow(sheet, 'Ngưỡng tính hoa hồng KPI').slice(0, 2)).toEqual(['Quy tắc', 'Ngưỡng tính hoa hồng KPI']);
+    expect(valueOf(sheet, 'Ngưỡng tính hoa hồng KPI')).toMatch(
+      /^Phòng Sales Engineering, Pre-Sale · Ngưỡng 60%\nTừ T1\/2026 · Quy định công ty \(chủ dự án chốt 30\/11\/2026\)/,
+    );
   });
 
   it("L-F03: should list each person's override and each typed cell with its reason", async () => {

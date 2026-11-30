@@ -1,9 +1,10 @@
-import { periodMonthOf, todayInVietnam } from '@careers/shared';
+import { todayInVietnam } from '@careers/shared';
 import { useSearchParams } from 'react-router';
 import { isCellKey } from './cellSources';
 import {
   FILTER_PARAMS,
   filtersFromParams,
+  lastClosedMonthOf,
   monthFromParam,
   monthKeyOf,
   type PayrollFilters,
@@ -22,8 +23,8 @@ export function usePayrollAddress() {
   const choice = monthFromParam(params.get('ky'), today);
   const filters: PayrollFilters = filtersFromParams(params);
   const cell = params.get('tinh');
-  /** A wrong `?ky=` still lets HR step to a good month from the current one. */
-  const period = choice.ok ? { year: choice.year, month: choice.month } : periodMonthOf(today);
+  /** A wrong `?ky=` still lets HR step to a good month from the default one. */
+  const period = choice.ok ? { year: choice.year, month: choice.month } : lastClosedMonthOf(today);
 
   const write = (change: (next: URLSearchParams) => void, isTyping = false) =>
     setParams(

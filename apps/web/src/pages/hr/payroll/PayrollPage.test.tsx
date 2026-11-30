@@ -35,11 +35,11 @@ describe('who may open Lương', () => {
 });
 
 describe('the period', () => {
-  it('L-L05: should open the current period on every tab when the address names none', async () => {
-    // Arrange
+  it('L-L05: should open the month whose period ended last on every tab when the address names none', async () => {
+    // Arrange: on 08/11 the T11 period (26/10–25/11) is still running, so T10 is the last one closed.
     spyOnApi('hrMe').mockResolvedValue(ME);
     const asked = spyOnApi('hrPayrollMonth').mockResolvedValue(
-      month({ year: 2026, month: 11, monthKey: '2026-11', status: 'waiting', lines: [] }),
+      month({ year: 2026, month: 10, monthKey: '2026-10', status: 'waiting', lines: [] }),
     );
     spyOnApi('hrPayrollProfiles').mockResolvedValue({ people: [], missing: [] });
 
@@ -47,8 +47,8 @@ describe('the period', () => {
     open('/hr/luong/ho-so');
 
     // Assert
-    expect(await screen.findByRole('button', { name: /Kỳ lương T11\/2026/ })).toBeTruthy();
-    expect(asked).toHaveBeenCalledWith(2026, 11);
+    expect(await screen.findByRole('button', { name: /Kỳ lương T10\/2026/ })).toBeTruthy();
+    expect(asked).toHaveBeenCalledWith(2026, 10);
     expect(await screen.findByRole('region', { name: 'Hồ sơ lương' })).toBeTruthy();
   });
 

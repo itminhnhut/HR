@@ -89,11 +89,12 @@ Bạn cũng có thể nhắn Zalo cho Ms. {Tên HR} – {SĐT HR} nếu thuận 
     subject: '[Top Flow] Phiếu lương tháng {Tháng} - {Họ tên}',
     body: `Thân gửi anh/chị {Họ tên},
 
-Phòng Nhân sự gửi anh/chị phiếu lương tháng {Tháng}, chi tiết ở ngay bên dưới. Ngày chi trả: {Ngày trả}.`,
+Phòng Nhân sự gửi anh/chị phiếu lương tháng {Tháng}, chi tiết ở ngay bên dưới.`,
     note: '',
-    calloutTitle: 'LƯU Ý',
+    // No title: a box headed "LƯU Ý" would open with a thank-you. The thanks is said here once, so no closing line.
+    calloutTitle: '',
     callout:
-      'Phiếu lương là thông tin riêng của anh/chị, vui lòng không chuyển tiếp cho người khác. Nếu có thắc mắc, anh/chị phản hồi thư này trong vòng 3 ngày làm việc kể từ ngày nhận để phòng Nhân sự kiểm tra.',
-    closing: 'Cảm ơn anh/chị đã đồng hành cùng Top Flow.',
+      'Anh/Chị vui lòng kiểm tra thông tin phiếu lương. Nếu có thắc mắc hoặc cần điều chỉnh, vui lòng phản hồi Phòng Nhân sự để được hỗ trợ trước 12h ngày {Hạn thắc mắc}.',
+    closing: '',
   },
 };

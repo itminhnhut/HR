@@ -38,6 +38,8 @@ describe('HR sign-in with own password', () => {
       contactEmail: null,
       jobTitle: 'HR Generalist',
       alias: null,
+      canPayroll: false,
+      canApprovePayroll: false,
     });
     expect(user.lastLoginAt).toEqual(t.clock.now);
     const setCookie = res.headers.getSetCookie()[0];

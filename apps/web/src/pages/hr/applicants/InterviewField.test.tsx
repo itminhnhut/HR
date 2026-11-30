@@ -3,10 +3,15 @@ import { addDays, todayInVietnam } from '@careers/shared';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InterviewField } from './InterviewField';
 
-const DAY_AFTER = addDays(todayInVietnam(), 2);
+/**
+ * A fixed morning mid-month: on the real clock, late on the last day of a month the only day left in the month is
+ * today, with no free slot after 20:00, so "a day picked in the month" could not be applied.
+ */
+const TODAY = '2026-11-12';
+const DAY_AFTER = addDays(TODAY, 2);
 const SAVED = `${DAY_AFTER}T10:30:00+07:00`;
 
 function Harness({ start, onChange }: { start: string | null; onChange: (iso: string | null) => void }) {
@@ -42,7 +47,16 @@ beforeAll(() => {
   };
 });
 
-afterEach(cleanup);
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  // 10:00 in Vietnam.
+  vi.setSystemTime(new Date(`${TODAY}T03:00:00.000Z`));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('The field with an error', () => {
   it('should mark itself invalid, go red, and point at the message', () => {

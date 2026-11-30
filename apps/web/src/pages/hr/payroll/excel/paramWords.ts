@@ -58,6 +58,7 @@ const FIELD_WORDS: Readonly<Record<string, string>> = {
   II: 'Vùng II',
   III: 'Vùng III',
   IV: 'Vùng IV',
+  departments: 'Phòng',
   BO: 'Khối BO',
   KD: 'Khối KD',
 };
@@ -79,11 +80,17 @@ function bracketWords(list: readonly unknown[]): string | null {
     .join(' · ');
 }
 
+/** A list of names, such as the departments of the commission threshold: "Sales Engineering, Pre-Sale". */
+function nameWords(list: readonly unknown[]): string | null {
+  if (!list.every((v): v is string => typeof v === 'string')) return null;
+  return list.length > 0 ? list.join(', ') : 'Không có';
+}
+
 export function describeValue(value: unknown, field = ''): string {
   if (typeof value === 'number') return numberWords(value, field);
   if (typeof value === 'boolean') return value ? 'Có' : 'Không';
   if (typeof value === 'string') return OPTION_WORDS[value] ?? value;
-  if (Array.isArray(value)) return bracketWords(value) ?? `${value.length} mục`;
+  if (Array.isArray(value)) return bracketWords(value) ?? nameWords(value) ?? `${value.length} mục`;
   if (!isRecord(value)) return '';
   return Object.entries(value)
     .map(([key, v]) => `${FIELD_WORDS[key] ?? key} ${describeValue(v, key)}`)

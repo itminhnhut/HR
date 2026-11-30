@@ -1,4 +1,10 @@
-import { matchesQuery, periodMonthOf, type PayrollCellKey, type PayrollConfigArea } from '@careers/shared';
+import {
+  matchesQuery,
+  payrollDates,
+  periodMonthOf,
+  type PayrollCellKey,
+  type PayrollConfigArea,
+} from '@careers/shared';
 import type { PayrollLineDto } from '../../../api';
 import { componentNumbers } from './excel/columns';
 
@@ -374,9 +380,20 @@ export const configLink = (monthKey: string, ref: { key: string; area: PayrollCo
 
 export type MonthChoice = { ok: true; year: number; month: number } | { ok: false; message: string };
 
-/** `?ky=YYYY-MM`, or the current period; a wrong one is said, never swapped for another month (L-L07). */
+/**
+ * The payroll month whose period (26 → 25) ended before `today` (Vietnam date): the one HR works on. On 30/11 the T12
+ * period has only begun, so T11; on 26/12 the T12 period has ended, so T12.
+ */
+export function lastClosedMonthOf(today: string): { year: number; month: number } {
+  const running = periodMonthOf(today);
+  if (payrollDates(running.year, running.month).period.to < today) return running;
+  const before = new Date(Date.UTC(running.year, running.month - 2, 1));
+  return { year: before.getUTCFullYear(), month: before.getUTCMonth() + 1 };
+}
+
+/** `?ky=YYYY-MM`, or the last closed period; a wrong one is said, never swapped for another month (L-L07). */
 export function monthFromParam(param: string | null, today: string): MonthChoice {
-  if (param === null || param === '') return { ok: true, ...periodMonthOf(today) };
+  if (param === null || param === '') return { ok: true, ...lastClosedMonthOf(today) };
   const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(param);
   if (!match) return { ok: false, message: `Kỳ “${param}” không đúng dạng. Kỳ ghi dạng 2026-11 (năm-tháng).` };
   return { ok: true, year: Number(match[1]), month: Number(match[2]) };

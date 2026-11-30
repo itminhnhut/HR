@@ -75,6 +75,12 @@ const CONTRACT_PAY = { insured: true, contractPay: true } as const;
 const ATTENDANCE_PAY = { insured: false, contractPay: true } as const;
 
 /**
+ * Support not tied to the job stays out of the overtime rate (NĐ 145/2020 Đ.55 k1 a): HR's November file pays (25) on
+ * the time pay and the position allowance only. HR ticks "vào lương làm thêm" back on in `khoan.danh-sach`.
+ */
+const SUPPORT = { overtimeBase: false } as const;
+
+/**
  * Spec 5.9 (bản 08/11 sau khi chốt mục 17). Default amounts only prefill a new profile and never change a month that
  * exists; they are the amounts of HR's October file (meal 1.200.000, attendance 1.200.000, clothing 400.000).
  *
@@ -85,11 +91,15 @@ const ATTENDANCE_PAY = { insured: false, contractPay: true } as const;
 export const DEFAULT_COMPONENTS: readonly PayComponent[] = [
   component('luong', 'Lương thời gian', 1, CONTRACT_PAY),
   component('trach-nhiem', 'PC trách nhiệm', 2, CONTRACT_PAY),
-  component('com', 'Tiền cơm', 3, { tax: { kind: 'cap', cap: 'meal' }, defaultAmount: 1_200_000 }),
-  component('xang-dt', 'Xăng xe + ĐT', 4, { tax: { kind: 'exempt' } }),
-  component('trang-phuc', 'Trang phục', 5, { tax: { kind: 'cap', cap: 'clothing-year' }, defaultAmount: 400_000 }),
-  component('nha-o', 'Nhà ở / Sinh hoạt', 6),
-  component('chuyen-can', 'Chuyên cần', 7, { ...ATTENDANCE_PAY, defaultAmount: 1_200_000 }),
+  component('com', 'Tiền cơm', 3, { ...SUPPORT, tax: { kind: 'cap', cap: 'meal' }, defaultAmount: 1_200_000 }),
+  component('xang-dt', 'Xăng xe + ĐT', 4, { ...SUPPORT, tax: { kind: 'exempt' } }),
+  component('trang-phuc', 'Trang phục', 5, {
+    ...SUPPORT,
+    tax: { kind: 'cap', cap: 'clothing-year' },
+    defaultAmount: 400_000,
+  }),
+  component('nha-o', 'Nhà ở / Sinh hoạt', 6, SUPPORT),
+  component('chuyen-can', 'Chuyên cần', 7, { ...ATTENDANCE_PAY, ...SUPPORT, defaultAmount: 1_200_000 }),
 ];
 
 export const contractTypeSchema = z.object({
@@ -178,6 +188,16 @@ export const DEFAULT_CONTRACT_TYPES: readonly ContractType[] = [
  */
 export const kpiRuleSchema = z.enum(['formula', 'typed']);
 export type KpiRule = z.infer<typeof kpiRuleSchema>;
+
+/**
+ * (20) only from a KPI % threshold, for the departments listed (company rule, chốt 30/11/2026): at or above it the
+ * commission is paid in full, under it 0. Names match whatever their case and spaces; an empty list turns it off.
+ */
+export const commissionThresholdSchema = z.object({
+  departments: z.array(z.string().trim().min(1)),
+  threshold: z.number().min(0).max(1),
+});
+export type CommissionThreshold = z.infer<typeof commissionThresholdSchema>;
 
 const choice = <T extends string>(
   key: string,
@@ -355,6 +375,20 @@ export const RULE_SETTINGS = {
         from: FROM,
         value: { BO: 'formula' as const, KD: 'typed' as const },
         source: 'spec 5.3, file T10: khối BO theo công ÷ chuẩn, khối KD do HR đánh giá',
+      },
+    ],
+  }),
+  'quy-tac.nguong-hoa-hong': defineSetting({
+    key: 'quy-tac.nguong-hoa-hong',
+    label: 'Ngưỡng tính hoa hồng KPI',
+    scope: 'month',
+    perPerson: false,
+    schema: commissionThresholdSchema,
+    defaults: [
+      {
+        from: FROM,
+        value: { departments: ['Sales Engineering', 'Pre-Sale'], threshold: 0.6 },
+        source: 'Quy định công ty (chủ dự án chốt 30/11/2026): từ 60% KPI trả đủ hoa hồng, dưới 60% không trả',
       },
     ],
   }),

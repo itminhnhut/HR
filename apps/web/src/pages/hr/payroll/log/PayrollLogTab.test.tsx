@@ -39,7 +39,8 @@ const lastAsked = (asked: ReturnType<typeof answer>) => asked.mock.calls.at(-1)?
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2026-11-08T03:00:00.000Z'));
+  // 26/11: the T11 period (26/10–25/11) has just ended, so Lương opens on T11.
+  vi.setSystemTime(new Date('2026-11-26T03:00:00.000Z'));
 });
 
 afterEach(() => {
@@ -49,7 +50,7 @@ afterEach(() => {
 });
 
 describe('what the Nhật ký tab asks for', () => {
-  it('L-I09: should ask for the current pay month when the address names no filter', async () => {
+  it('L-I09: should ask for the pay month whose period ended last when the address names no filter', async () => {
     // Arrange
     const asked = answer();
 

@@ -11,7 +11,7 @@ import { createApp } from '../app.js';
 import { hrUsers, payrollLog } from '../db/schema.js';
 import { writePayrollLog } from '../services/payroll-log.js';
 import { PAYROLL_OPEN } from '../services/payroll-rights.js';
-import { json, loginHr } from '../test/fixtures.js';
+import { cookiesFrom, HR_PASSWORD, json, loginHr } from '../test/fixtures.js';
 import { createTestContext, HR_EMAIL, type TestContext } from '../test/harness.js';
 
 /** Quyền Lương (spec-luong.md 2 (1), 10.2; docs/test-cases-luong.md H). People are fake: NV A, NV B. */
@@ -39,6 +39,14 @@ const idOf = async (email: string) => {
   const [user] = await t.db.select().from(hrUsers).where(eq(hrUsers.email, email));
   if (!user) throw new Error(`No account ${email}`);
   return user.id;
+};
+
+/** Signs in again and returns both the login answer and /me, so the two can be compared. */
+const loginAndMe = async (email: string) => {
+  const login = await t.send('POST', '/api/hr/auth/login', { email, password: HR_PASSWORD });
+  const fromLogin = await json<HrMe>(login);
+  const me = await json<HrMe>(await t.send('GET', '/api/hr/me', undefined, { cookie: cookiesFrom(login) }));
+  return { fromLogin, me };
 };
 
 const rightsOf = async (email: string) => {
@@ -100,6 +108,59 @@ describe('L-H01 menu: who may see Lương', () => {
     // Assert
     expect(res.status).toBe(200);
     expect(await json<HrMe>(res)).toMatchObject({ canPayroll: false, canApprovePayroll: false });
+  });
+});
+
+describe('L-H01 the sign-in answer carries the payroll rights, so the menu shows Lương without a reload', () => {
+  it('L-H01: should answer the sign-in with the same payroll rights as /hr/me for a named account', async () => {
+    // Arrange
+    await loginHr(t);
+    await grant(HR_EMAIL, false);
+
+    // Act
+    const { fromLogin, me } = await loginAndMe(HR_EMAIL);
+
+    // Assert
+    expect(fromLogin).toMatchObject({ canPayroll: true, canApprovePayroll: false });
+    expect(fromLogin).toEqual(me);
+  });
+
+  it('L-H01: should answer the sign-in with no payroll right for an account without one', async () => {
+    // Arrange
+    await loginHr(t);
+
+    // Act
+    const { fromLogin, me } = await loginAndMe(HR_EMAIL);
+
+    // Assert
+    expect(fromLogin).toMatchObject({ canPayroll: false, canApprovePayroll: false });
+    expect(fromLogin).toEqual(me);
+  });
+
+  it('L-H01: should answer the sign-in with both payroll rights while Lương is open to every HR account', async () => {
+    // Arrange
+    t.deps.config.payrollAdmins = [PAYROLL_OPEN];
+    await loginHr(t);
+
+    // Act
+    const { fromLogin, me } = await loginAndMe(HR_EMAIL);
+
+    // Assert
+    expect(fromLogin).toMatchObject({ canPayroll: true, canApprovePayroll: true });
+    expect(fromLogin).toEqual(me);
+  });
+
+  it('L-H01: should give the rights from PAYROLL_ADMINS on the sign-in answer itself', async () => {
+    // Arrange
+    await loginHr(t);
+    t.deps.config.payrollAdmins = [HR_EMAIL];
+
+    // Act
+    const { fromLogin, me } = await loginAndMe(HR_EMAIL);
+
+    // Assert
+    expect(fromLogin).toMatchObject({ canPayroll: true, canApprovePayroll: true });
+    expect(fromLogin).toEqual(me);
   });
 });
 

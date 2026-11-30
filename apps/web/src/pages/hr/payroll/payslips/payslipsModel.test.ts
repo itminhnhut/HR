@@ -16,6 +16,8 @@ import {
 } from './payslipsModel';
 
 /** Phiếu lương without React. Made-up people. */
+/** 10:00 on 30/11/2026 in Vietnam. */
+const SENT_AT = new Date('2026-11-30T03:00:00.000Z');
 const person = (id: string, over: Partial<PayslipPersonDto> = {}): PayslipPersonDto => ({
   employeeId: id,
   code: `NV${id}`,
@@ -111,7 +113,7 @@ describe('when sending is off', () => {
 describe('the mail of one person', () => {
   it('should address Outlook, Gmail and the mail app to the employee with the subject of the template', () => {
     // Act
-    const mail = payslipMailOf(DEFAULT_MESSAGE_TEMPLATES.payslip, list([]), person('1'), null);
+    const mail = payslipMailOf(DEFAULT_MESSAGE_TEMPLATES.payslip, list([]), person('1'), null, SENT_AT);
 
     // Assert
     const outlook = new URL(mail.outlook);
@@ -120,8 +122,22 @@ describe('the mail of one person', () => {
     expect(outlook.searchParams.get('body')).toBeNull();
     expect(mail.outlook).not.toContain('+');
     expect(new URL(mail.gmail).searchParams.get('to')).toBe('nv1@example.com');
-    expect(mail.text).toContain('Ngày chi trả: 05/11/2026.');
+    expect(mail.text).not.toContain('Ngày chi trả');
     expect(mail.text).not.toContain('9.000.000');
+  });
+
+  it('should ask for questions before noon of the day after the mail is made, in Vietnam time', () => {
+    // Arrange: 30/11/2026 23:30 in Vietnam.
+    const lateEvening = new Date('2026-11-30T16:30:00.000Z');
+
+    // Act
+    const mail = payslipMailOf(DEFAULT_MESSAGE_TEMPLATES.payslip, list([]), person('1'), null, lateEvening);
+
+    // Assert
+    expect(mail.content.callout).toBe(
+      'Anh/Chị vui lòng kiểm tra thông tin phiếu lương. Nếu có thắc mắc hoặc cần điều chỉnh, vui lòng phản hồi Phòng Nhân sự để được hỗ trợ trước 12h ngày 01/12/2026.',
+    );
+    expect(mail.missing).not.toContain('{Hạn thắc mắc}');
   });
 
   it('should put the payslip table inside the mail before the closing, and leave a mail without a payslip alone', () => {
@@ -135,7 +151,7 @@ describe('the mail of one person', () => {
     } as unknown as Parameters<typeof mailWithPayslipHtml>[1];
 
     // Act
-    const mail = payslipMailOf(DEFAULT_MESSAGE_TEMPLATES.payslip, list([]), person('1'), null);
+    const mail = payslipMailOf(DEFAULT_MESSAGE_TEMPLATES.payslip, list([]), person('1'), null, SENT_AT);
     const html = mailWithPayslipHtml(renderMailHtml(mail.content, mail.details), slip);
 
     // Assert
@@ -171,7 +187,7 @@ describe('the notes of the payslip in the mail', () => {
     notes,
   });
 
-  it("should print HR's note first, then the system's, under the payslip, in the designed mail and the plain one", () => {
+  it('should print each note under the payslip, in the designed mail and the plain one', () => {
     // Arrange
     const noted = slip(['Đã trừ tạm ứng <tháng 9>', 'Chỉ BHYT · 15 ngày không hưởng lương']);
 

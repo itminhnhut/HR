@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { APPROVED, DRAFT, goldenCells, goldenExportMonth } from './goldenExport.fixture';
 import { payslipFileName, payslipOf, payslipsOf, type Payslip } from './payslip';
 import { buildPayslipBook } from './payslipBook';
-import type { PayrollExportMonth } from './types';
+import type { PayrollExportMonth, PayrollExportRow } from './types';
 
 /**
  * Payslips (spec 11.7, BLLĐ Đ.95 k3): income, overtime, deductions and net pay of one person in one month, from the
@@ -16,6 +16,23 @@ function slipOf(month: PayrollExportMonth, code: string): Payslip {
   if (!row) throw new Error(`No ${code} in the month`);
   return payslipOf(month, row);
 }
+
+/** One row of the month, changed by `change`. */
+function withRow(
+  month: PayrollExportMonth,
+  code: string,
+  change: (row: PayrollExportRow) => PayrollExportRow,
+): PayrollExportRow {
+  const row = month.rows.find((r) => r.person.code === code);
+  if (!row) throw new Error(`No ${code} in the month`);
+  return change(row);
+}
+
+const sectionOf = (slip: Payslip, title: string) => {
+  const found = slip.sections.find((s) => s.title === title);
+  if (!found) throw new Error(`No payslip section "${title}"`);
+  return found;
+};
 
 const lineOf = (slip: Payslip, label: string) => {
   const found = slip.sections.flatMap((s) => s.lines).find((l) => l.label === label);
@@ -134,8 +151,87 @@ describe('payslip of one person (L-F18–L-F21)', () => {
     const slip = slipOf(goldenExportMonth(), 'NV-D');
 
     // Assert
-    expect(['Hỗ trợ', 'Hoàn ứng', 'Tạm ứng'].map((label) => lineOf(slip, label).amount)).toEqual([700_000, 0, 0]);
+    expect(['Hỗ trợ', 'Công ty thu hộ'].map((label) => lineOf(slip, label).amount)).toEqual([700_000, 0]);
     expect(slip.netPay).toBe(goldenCells('NV D').netPay);
+  });
+
+  it('should put the insurance the company pays into Hỗ trợ and refund less advance into Công ty thu hộ', () => {
+    // Arrange: 200.000 + 630.000 company-paid insurance, 100.000 refund − 500.000 advance = (32) 430.000.
+    const row = withRow(goldenExportMonth(), 'NV-D', (r) => ({
+      ...r,
+      cash: { support: 200_000, refund: 100_000, advance: 500_000 },
+      line: { ...r.line, cells: { ...r.line.cells, cash: 430_000 }, insurancePaid: { amount: 630_000 } },
+    }));
+
+    // Act
+    const slip = payslipOf(goldenExportMonth(), row);
+
+    // Assert
+    const cash = sectionOf(slip, 'Khoản khác (32)');
+    expect(cash.lines.map((l) => [l.label, l.amount])).toEqual([
+      ['Hỗ trợ', 830_000],
+      ['Công ty thu hộ', -400_000],
+    ]);
+    expect(cash.lines.reduce((sum, l) => sum + (l.amount ?? 0), 0)).toBe(row.line.cells.cash);
+  });
+
+  it('should print (32) on one line named Hỗ trợ / Công ty thu hộ when HR did not type it apart', () => {
+    // Arrange
+    const row = withRow(goldenExportMonth(), 'NV-D', ({ cash: _cash, ...r }) => r);
+
+    // Act
+    const slip = payslipOf(goldenExportMonth(), row);
+
+    // Assert
+    expect(sectionOf(slip, 'Khoản khác (32)').lines.map((l) => [l.label, l.amount])).toEqual([
+      ['Hỗ trợ / Công ty thu hộ', row.line.cells.cash],
+    ]);
+  });
+
+  it('should not print the pay date, nor a line for insurance the company pays, anywhere on the payslip', async () => {
+    // Arrange
+    const month = goldenExportMonth();
+
+    // Act
+    const slips = payslipsOf(month);
+    const book = await openBook(slips);
+
+    // Assert
+    for (const slip of slips) {
+      expect(slip.info.map(([label]) => label)).not.toContain('Ngày chi trả');
+      expect(JSON.stringify(slip)).not.toContain('Công ty trả thay BH');
+    }
+    for (const sheet of book.worksheets) expect(sheetText(sheet)).not.toMatch(/Ngày chi trả|Công ty trả thay BH/);
+  });
+
+  it("should show only HR's own note of the person, not the automatic insurance note", () => {
+    // Arrange
+    const row = withRow(goldenExportMonth(), 'NV-E', (r) => ({
+      ...r,
+      person: { ...r.person, note: 'Đã trừ tạm ứng tháng 9' },
+      line: { ...r.line, insurance: { status: { note: 'Nghỉ việc từ 09/10, chỉ đóng BHYT' } } },
+    }));
+
+    // Act
+    const slip = payslipOf(goldenExportMonth(), row);
+
+    // Assert
+    expect(slip.notes).toEqual(['Đã trừ tạm ứng tháng 9']);
+  });
+
+  it('should show no note at all when HR wrote none, even if the insurance has a note', () => {
+    // Arrange
+    const row = withRow(goldenExportMonth(), 'NV-E', ({ person: { note: _note, ...person }, ...r }) => ({
+      ...r,
+      person,
+      line: { ...r.line, insurance: { status: { note: 'Nghỉ việc từ 09/10, chỉ đóng BHYT' } } },
+    }));
+
+    // Act
+    const slip = payslipOf(goldenExportMonth(), row);
+
+    // Assert
+    expect(slip.notes).toEqual([]);
   });
 });
 
