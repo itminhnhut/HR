@@ -287,17 +287,29 @@ describe('links back to the source', () => {
 });
 
 describe('the period in the address', () => {
-  it('L-L05: should take the current period when the address has none', () => {
-    // Act
-    const picked = monthFromParam(null, '2026-11-08');
+  it.each([
+    ['2026-11-30', 2026, 11],
+    ['2026-12-20', 2026, 11],
+    ['2026-12-25', 2026, 11],
+    ['2026-12-26', 2026, 12],
+    ['2026-11-25', 2026, 10],
+    ['2026-11-26', 2026, 11],
+    ['2027-01-10', 2026, 12],
+    ['2027-01-26', 2027, 1],
+  ])(
+    'L-L05: should open the month whose period ended last when the address names none (today %s)',
+    (today, year, month) => {
+      // Act
+      const picked = monthFromParam(null, today);
 
-    // Assert
-    expect(picked).toEqual({ ok: true, year: 2026, month: 11 });
-  });
+      // Assert
+      expect(picked).toEqual({ ok: true, year, month });
+    },
+  );
 
-  it('L-L05: should take the period after the 25th as the next month', () => {
+  it('L-L05: should keep the month named in the address even if its period has not ended', () => {
     // Act
-    const picked = monthFromParam(null, '2026-11-26');
+    const picked = monthFromParam('2026-12', '2026-11-30');
 
     // Assert
     expect(picked).toEqual({ ok: true, year: 2026, month: 12 });

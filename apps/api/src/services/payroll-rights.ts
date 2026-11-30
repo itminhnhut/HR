@@ -81,6 +81,14 @@ export async function payrollRightsOf(db: Db, me: HrMe, admins: readonly string[
   return fresh ? rightsOf(fresh) : { canPayroll: false, canApprovePayroll: false };
 }
 
+/**
+ * The HR account as the web sees it: profile plus payroll rights. Both POST /auth/login and GET /me answer with this,
+ * so the menu shows "Lương" right after signing in, without waiting for /me.
+ */
+export async function hrMeWithRights(db: Db, me: HrMe, admins: readonly string[], now: Date): Promise<HrMe> {
+  return { ...me, ...(await payrollRightsOf(db, me, admins, now)) };
+}
+
 export const accessOf = (rights: PayrollRights): PayrollAccessDto => ({
   canPayroll: true,
   canApprovePayroll: rights.canApprovePayroll,

@@ -1,6 +1,6 @@
 import type { PayrollConfig } from './config.js';
-import type { KpiRule, PayComponent } from './defaults-company.js';
-import { add, div, moneyCell, mul, rat, sum, ZERO, type Numeric, type Rational } from './rational.js';
+import type { CommissionThreshold, KpiRule, PayComponent } from './defaults-company.js';
+import { add, cmp, div, moneyCell, mul, rat, sum, ZERO, type Numeric, type Rational } from './rational.js';
 
 /** Income, columns (16)–(26) of HR's file (spec 5.3). */
 
@@ -49,6 +49,8 @@ export interface IncomeInput {
   kpiPercent?: number | null;
   /** The person's block in the closing ('BO' | 'KD'); null or absent goes by KD: HR types (19). */
   block?: string | null;
+  /** The person's department in the closing, for the commission threshold (`commissionHoldOf`); absent: none. */
+  department?: string | null;
   overtime?: OvertimeInput;
   otherIncome?: readonly OtherIncome[];
   /** Unused leave paid on leaving, its own line in (24); a bare number is exempt in full. */
@@ -56,6 +58,12 @@ export interface IncomeInput {
 }
 
 export type KpiPercentSource = 'typed' | 'formula' | 'suggested' | 'missing';
+
+/** Why (20) is 0: (19) is under the threshold of the person's department (`quy-tac.nguong-hoa-hong`). */
+export interface CommissionHold {
+  department: string;
+  threshold: number;
+}
 
 export interface ComponentPaid {
   component: PayComponent;
@@ -80,6 +88,8 @@ export interface IncomeResult {
   kpiPercentComputed: Rational;
   /** (20) */
   kpiBonus: Rational;
+  /** Set when (20) is 0 because (19) did not reach the department's threshold; null otherwise. */
+  commissionHold: CommissionHold | null;
   /** (24): other income plus unused leave pay. */
   otherIncome: Rational;
   /** The part of other income HR marked exempt. */
@@ -193,6 +203,28 @@ function kpiBonusOf(input: IncomeInput, kpi: { value: Rational; source: KpiPerce
   return mul(input.kpiAmount, percent, byDays ? div(days, input.norm) : 1);
 }
 
+const departmentKey = (name: string) => name.trim().toLocaleLowerCase('vi');
+
+/** The department is one the threshold applies to: same name, whatever its case and spaces. */
+export function isCommissionDepartment(department: string | null | undefined, rule: CommissionThreshold): boolean {
+  const key = departmentKey(department ?? '');
+  return key !== '' && rule.departments.some((d) => departmentKey(d) === key);
+}
+
+/**
+ * Company rule of 30/11/2026: in a listed department (20) is paid only when (19) reaches the threshold, compared
+ * exactly (60% is paid). A % not typed yet already pays 0 and says so itself; a person without KPI has nothing held.
+ */
+export function commissionHoldOf(
+  input: IncomeInput,
+  kpi: { value: Rational; source: KpiPercentSource },
+  rule: CommissionThreshold,
+): CommissionHold | null {
+  if (input.kpiAmount <= 0 || kpi.source === 'missing') return null;
+  if (!isCommissionDepartment(input.department, rule) || cmp(kpi.value, rule.threshold) >= 0) return null;
+  return { department: (input.department ?? '').trim(), threshold: rule.threshold };
+}
+
 const isLeavePayout = (x: LeavePayout | Numeric): x is LeavePayout => typeof x === 'object' && 'amount' in x;
 
 export function computeIncome(input: IncomeInput, config: PayrollConfig): IncomeResult {
@@ -206,7 +238,8 @@ export function computeIncome(input: IncomeInput, config: PayrollConfig): Income
   const fixed = sum(components.filter((c) => !c.perDay).map((c) => paidOf(c, segments, norm, rules.probationRate)));
   const dayPay = cell(add(sum(segments.map((s, i) => mul(dailyRates[i] ?? ZERO, s.days))), fixed));
   const kpi = kpiPercentOf(input, config);
-  const kpiBonus = cell(kpiBonusOf(input, kpi, config));
+  const commissionHold = commissionHoldOf(input, kpi, rules.commissionThreshold);
+  const kpiBonus = commissionHold ? ZERO : cell(kpiBonusOf(input, kpi, config));
   const payout = input.leavePayout ?? 0;
   const leavePayout = cell(isLeavePayout(payout) ? payout.amount : payout);
   const otherIncome = add(cell(sum((input.otherIncome ?? []).map((o) => o.amount))), leavePayout);
@@ -223,6 +256,7 @@ export function computeIncome(input: IncomeInput, config: PayrollConfig): Income
     kpiAmount: input.kpiAmount,
     kpiPercentComputed: kpiPercentOf({ ...input, kpiPercent: null }, config).value,
     kpiBonus,
+    commissionHold,
     otherIncome,
     otherExempt: sum((input.otherIncome ?? []).filter((o) => !o.taxable).map((o) => o.amount)),
     leavePayout,

@@ -54,11 +54,15 @@ async function openPhoto(row: AbsenceRowDto, name: string) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  // 12/11/2026: the list opens on the T11 period (26/10–25/11) the absence falls in.
+  vi.setSystemTime(new Date('2026-11-12T03:00:00.000Z'));
   vi.spyOn(api, 'hrAbsenceFileUrl').mockImplementation((id) => `/files/${id}`);
 });
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 

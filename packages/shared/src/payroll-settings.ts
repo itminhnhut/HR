@@ -139,6 +139,10 @@ const HR_CHECKS: Readonly<Record<string, z.ZodType>> = {
     restDay: overtimeFloor(PAYROLL_LAW_MIN_OVERTIME.restDay),
     holiday: overtimeFloor(PAYROLL_LAW_MIN_OVERTIME.holiday),
   }),
+  'quy-tac.nguong-hoa-hong': z.object({
+    departments: z.array(z.string().trim().min(1, 'Tên phòng ban trống.')),
+    threshold: z.number({ message: 'Nhập ngưỡng %.' }).min(0, 'Ngưỡng từ 0%.').max(1, 'Tối đa 100%.'),
+  }),
   'khoan.danh-sach': uniqueIds(payrollComponentSchema, 'khoản').min(1, 'Cần ít nhất một khoản.'),
   'loai-hd.danh-sach': uniqueIds(payrollContractTypeSchema, 'loại hợp đồng').min(1, 'Cần ít nhất một loại.'),
 };

@@ -63,7 +63,8 @@ export const CELL_SOURCES: Partial<Record<PayrollCellKey, CellSource>> = {
     profile: ['muc'],
   },
   kpiPercent: { settings: () => KPI_RULES, profile: ['muc'] },
-  kpiBonus: { settings: () => KPI_RULES, profile: ['muc'] },
+  // (20) is 0 under the KPI % threshold of the departments listed (chốt 30/11/2026).
+  kpiBonus: { settings: () => [...KPI_RULES, 'quy-tac.nguong-hoa-hong'], profile: ['muc'] },
   overtimePay: {
     settings: (_line, ids) => [
       'quy-tac.he-so-lam-them',

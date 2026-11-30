@@ -25,6 +25,8 @@ export interface PayrollConfig {
     kpiByBlock: SettingValue<'quy-tac.kpi-theo-khoi'>;
     kpiOfficialByDays: boolean;
     grossWithKpi: boolean;
+    /** (20) is 0 under this KPI % for the departments listed (`commissionHoldOf`). */
+    commissionThreshold: SettingValue<'quy-tac.nguong-hoa-hong'>;
   };
   options: {
     rounding: RoundingMode;
@@ -53,6 +55,7 @@ const RULE_KEYS = {
   kpiByBlock: 'quy-tac.kpi-theo-khoi',
   kpiOfficialByDays: 'quy-tac.kpi-chinh-thuc-theo-ngay',
   grossWithKpi: 'quy-tac.gross-gom-kpi',
+  commissionThreshold: 'quy-tac.nguong-hoa-hong',
 } as const satisfies Record<keyof PayrollConfig['rules'], SettingKey>;
 
 const OPTION_KEYS = {

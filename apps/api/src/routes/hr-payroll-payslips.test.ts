@@ -243,6 +243,26 @@ describe('Gửi tự động', () => {
     );
   });
 
+  it('should ask in the sent mail for questions before noon of the day after it is sent, in Vietnam time', async () => {
+    // Arrange
+    const { a } = await november();
+    await approve();
+    useMailer('thu@example.com');
+    flow.t.clock.now = new Date('2026-11-30T16:30:00.000Z'); // 23:30 on 30/11 in Vietnam
+
+    // Act
+    await send(a.id);
+
+    // Assert
+    const html = sent[0]?.html ?? '';
+    expect(html).toContain(
+      'Anh/Chị vui lòng kiểm tra thông tin phiếu lương. Nếu có thắc mắc hoặc cần điều chỉnh, vui lòng phản hồi Phòng Nhân sự để được hỗ trợ trước 12h ngày 01/12/2026.',
+    );
+    expect(html).not.toContain('Mọi thắc mắc');
+    expect(html).not.toContain('Ngày chi trả');
+    expect(html).not.toContain('{Hạn thắc mắc}');
+  });
+
   it('should mail the employee on production, with the template HR saved on Mẫu thư', async () => {
     // Arrange
     const { a } = await november();

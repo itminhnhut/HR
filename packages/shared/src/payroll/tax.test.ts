@@ -224,8 +224,8 @@ describe('exempt income (33)', () => {
       },
     });
 
-    // Assert: 3.450.000 + 3.061.364
-    expect(roundDong(tax.exempt)).toBe(6_511_364);
+    // Assert: 3.450.000 + 1.295.455 (9.500.000 ÷ 22 × 300%)
+    expect(roundDong(tax.exempt)).toBe(4_745_455);
   });
 
   it("L-K1-12, L-D30: should pay unused leave on last month's contract pay ÷ last norm, exempt and outside insurance", () => {
@@ -289,8 +289,8 @@ describe('exempt income (33)', () => {
       },
     });
 
-    // Assert: 3.450.000 + 1.020.455 + 1.020.454,55
-    expect(roundDong(tax.exempt)).toBe(5_490_910);
+    // Assert: 3.450.000 + 431.818 + 431.818,18 (the 100% inside (17) and the extra 100%, on 9.500.000 ÷ 22)
+    expect(roundDong(tax.exempt)).toBe(4_313_636);
   });
 
   it('should exempt other income HR marked exempt and tax the rest', () => {

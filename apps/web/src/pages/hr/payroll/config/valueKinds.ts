@@ -22,7 +22,8 @@ export type ValueKind =
   | { kind: 'choices'; fields: readonly { field: string; label: string; options: readonly Option[] }[] }
   | { kind: 'brackets' }
   | { kind: 'month' }
-  | { kind: 'tax' };
+  | { kind: 'tax' }
+  | { kind: 'commission' };
 
 const MONEY_KEYS = new Set([
   'luat.luong-co-so',
@@ -142,6 +143,7 @@ export function kindOf(key: string): ValueKind | null {
   if (k === 'luat.bieu-thue') return { kind: 'brackets' };
   if (k === 'quy-tac.thang-dau') return { kind: 'month' };
   if (k === 'quy-tac.kpi-theo-khoi') return KPI_BY_BLOCK;
+  if (k === 'quy-tac.nguong-hoa-hong') return { kind: 'commission' };
   const fields = FIELDS[k];
   if (fields) return fields;
   const choices = CHOICES[k] ?? (k.startsWith('tuy-chon.') ? enumValues(k) : []);

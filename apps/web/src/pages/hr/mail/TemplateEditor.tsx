@@ -6,6 +6,7 @@ import {
   fillPayslipTemplate,
   fillTemplateSections,
   payslipMailDetails,
+  payslipReplyByOf,
   placeholderTokensFor,
   MAIL_COMPANY,
   todayInVietnam,
@@ -86,6 +87,7 @@ function PayslipSamplePreview({ template }: { template: MessageTemplate }) {
     hrName: me.data?.name ?? '',
     hrPhone: me.data?.phone ?? '',
     company: MAIL_COMPANY.name,
+    replyBy: payslipReplyByOf(new Date()),
   });
   const details = payslipMailDetails({
     name: me.data?.name ?? '',

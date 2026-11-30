@@ -1,3 +1,4 @@
+import { addDays, todayInVietnam } from '../job-status.js';
 import type { MessageTemplate, TemplateKey } from '../message-templates.js';
 import { PLACEHOLDERS } from '../message-templates.js';
 import type { MailContent, MailDetails } from './types.js';
@@ -17,6 +18,8 @@ export interface PayslipMailValues {
   hrName: string;
   hrPhone: string;
   company: string;
+  /** "01/12/2026": questions are taken until noon of the day after the mail is sent or copied. */
+  replyBy: string;
 }
 
 export const PAYSLIP_PLACEHOLDERS: { token: string; key: keyof PayslipMailValues }[] = [
@@ -27,7 +30,11 @@ export const PAYSLIP_PLACEHOLDERS: { token: string; key: keyof PayslipMailValues
   { token: '{Tên HR}', key: 'hrName' },
   { token: '{SĐT HR}', key: 'hrPhone' },
   { token: '{Công ty}', key: 'company' },
+  { token: '{Hạn thắc mắc}', key: 'replyBy' },
 ];
+
+/** {Hạn thắc mắc}: the day after `now` in Vietnam, "dd/mm/yyyy". */
+export const payslipReplyByOf = (now: Date): string => addDays(todayInVietnam(now), 1).split('-').reverse().join('/');
 
 /** The tokens the editor of a template offers: an employee's for the payslip, a candidate's for the others. */
 export const placeholderTokensFor = (key: TemplateKey): string[] =>

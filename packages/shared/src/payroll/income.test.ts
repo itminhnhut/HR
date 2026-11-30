@@ -220,8 +220,9 @@ describe('daily rate, KPI and income (spec 5.3)', () => {
     // Act
     const r = income({ segments: [official(22)], overtime: { weekdayHours: 10, restDays: 0, holidayDays: 0 } });
 
-    // Assert: 10 × 1.020.454,55 ÷ 8 × 1,5 = 1.913.352,27
-    expect(roundDong(r.overtimePay)).toBe(1_913_352);
+    // Assert: daily rate of time pay + position allowance (8.000.000 + 1.500.000) ÷ 22 = 431.818,18;
+    // 10 × 431.818,18 ÷ 8 × 1,5 = 809.659,09
+    expect(roundDong(r.overtimePay)).toBe(809_659);
     expect(overtimeHoursError(10.5)).toBeNull();
     expect(overtimeHoursError(10.25)).toMatch(/0,5/);
   });
@@ -245,9 +246,9 @@ describe('work on a holiday and on a Sunday (BLLĐ Đ.98)', () => {
       overtime: { weekdayHours: 0, restDays: 0, holidayDays: 1 },
     });
 
-    // Assert: (25) = 1.020.454,55 × 300% = 3.061.364; (26) = 22.450.000 + 8.400.000 + 3.061.364
-    expect(roundDong(r.overtimePay)).toBe(3_061_364);
-    expect(roundDong(r.income)).toBe(33_911_364);
+    // Assert: (25) = 9.500.000 ÷ 22 × 300% = 1.295.455; (26) = 22.450.000 + 8.400.000 + 1.295.455
+    expect(roundDong(r.overtimePay)).toBe(1_295_455);
+    expect(roundDong(r.income)).toBe(32_145_455);
   });
 
   it('L-K1-20: should pay a Sunday outside (17) at 200% when there is an overtime day', () => {
@@ -262,10 +263,10 @@ describe('work on a holiday and on a Sunday (BLLĐ Đ.98)', () => {
       overtime: { weekdayHours: 0, holidayDays: 0, ...prefill },
     });
 
-    // Assert: (25) = 1.020.454,55 × 200% = 2.040.909; (26) 32.890.909
+    // Assert: (25) = 9.500.000 ÷ 22 × 200% = 863.636; (26) 31.713.636
     expect(prefill).toEqual({ restDays: 1, sundayInPaid: 0 });
-    expect(roundDong(r.overtimePay)).toBe(2_040_909);
-    expect(roundDong(r.income)).toBe(32_890_909);
+    expect(roundDong(r.overtimePay)).toBe(863_636);
+    expect(roundDong(r.income)).toBe(31_713_636);
   });
 
   it('L-K1-20: should add 100% for a Sunday already in (17) making up a weekday off, 200% in all (D12)', () => {
@@ -280,10 +281,10 @@ describe('work on a holiday and on a Sunday (BLLĐ Đ.98)', () => {
       overtime: { weekdayHours: 0, holidayDays: 0, ...prefill },
     });
 
-    // Assert: (25) 1.020.455; (26) 31.870.455
+    // Assert: (25) = 9.500.000 ÷ 22 × 100% = 431.818; (26) 31.281.818
     expect(prefill).toEqual({ restDays: 0, sundayInPaid: 1 });
-    expect(roundDong(r.overtimePay)).toBe(1_020_455);
-    expect(roundDong(r.income)).toBe(31_870_455);
+    expect(roundDong(r.overtimePay)).toBe(431_818);
+    expect(roundDong(r.income)).toBe(31_281_818);
   });
 
   it('L-K1-20: should add nothing for that Sunday when D12 is "đổi ngày nghỉ theo nội quy"', () => {
@@ -308,13 +309,16 @@ describe('work on a holiday and on a Sunday (BLLĐ Đ.98)', () => {
   });
 
   it('câu 20: should pay overtime on the daily rate of the components "vào lương làm thêm" only', () => {
-    // Arrange: housing taken out of the overtime base
-    const rows: SettingRow[] = [{ key: 'khoan.nha-o.vao-lam-them', employeeId: null, from: '2026-10', value: false }];
+    // Arrange: housing ticked back into the overtime base
+    const rows: SettingRow[] = [{ key: 'khoan.nha-o.vao-lam-them', employeeId: null, from: '2026-10', value: true }];
+    const overtime = { weekdayHours: 8, restDays: 0, holidayDays: 0 };
 
     // Act
-    const r = income({ segments: [official(22)], overtime: { weekdayHours: 8, restDays: 0, holidayDays: 0 } }, rows);
+    const ticked = income({ segments: [official(22)], overtime }, rows);
+    const byDefault = income({ segments: [official(22)], overtime });
 
-    // Assert: (22.450.000 − 8.500.000) ÷ 22 × 150%
-    expect(roundDong(r.overtimePay)).toBe(Math.round((13_950_000 / 22) * 1.5));
+    // Assert: (8.000.000 + 1.500.000 + 8.500.000) ÷ 22 × 150%, against (8.000.000 + 1.500.000) ÷ 22 × 150% by default
+    expect(roundDong(ticked.overtimePay)).toBe(Math.round((18_000_000 / 22) * 1.5));
+    expect(roundDong(byDefault.overtimePay)).toBe(Math.round((9_500_000 / 22) * 1.5));
   });
 });

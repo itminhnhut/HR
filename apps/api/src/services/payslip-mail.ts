@@ -6,6 +6,7 @@ import {
   payslipFileName,
   payslipMailDetails,
   payslipMarkSchema,
+  payslipReplyByOf,
   payslipSendSchema,
   renderMailHtml,
   type HrMe,
@@ -196,8 +197,8 @@ export async function markPayslipsSent(db: Db, args: MarkArgs): Promise<PayslipL
 /** "10/2026" of "2026-10". */
 const monthLabel = (key: string) => `${key.slice(5)}/${key.slice(0, 4)}`;
 
-/** The payslip mail of one person: the `payslip` template of Mẫu thư, signed by the HR who sends it. */
-async function mailOf(db: Db, month: PayrollMonthDto, line: PayrollLineDto, hr: HrMe) {
+/** The payslip mail of one person: the `payslip` template of Mẫu thư, signed by the HR who sends it at `now`. */
+async function mailOf(db: Db, month: PayrollMonthDto, line: PayrollLineDto, hr: HrMe, now: Date) {
   const { templates } = await listMessageTemplates(db);
   const template = templates.find((t) => t.key === 'payslip');
   if (!template) throw new HttpError(500, 'Không tìm thấy mẫu thư Phiếu lương.');
@@ -209,6 +210,7 @@ async function mailOf(db: Db, month: PayrollMonthDto, line: PayrollLineDto, hr: 
     hrName: hr.name ?? '',
     hrPhone: hr.phone ?? '',
     company: MAIL_COMPANY.name,
+    replyBy: payslipReplyByOf(now),
   });
   const details = payslipMailDetails({
     name: hr.name ?? '',
@@ -255,7 +257,7 @@ export async function sendPayslip(db: Db, args: SendArgs): Promise<PayslipSendRe
     contentType: XLSX,
     contentBase64: checkedFile(parsed.data.fileBase64),
   };
-  const mail = await mailOf(db, loaded.month, line, args.hr);
+  const mail = await mailOf(db, loaded.month, line, args.hr, args.now);
   const actor = actorOf(args.hr);
   const base = {
     periodId,

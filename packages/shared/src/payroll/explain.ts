@@ -1,5 +1,5 @@
 import type { PayrollConfig } from './config.js';
-import { kpiRuleOf, workedSegments, type ComponentPaid } from './income.js';
+import { isCommissionDepartment, kpiRuleOf, workedSegments, type ComponentPaid } from './income.js';
 import type { PayrollLine, PayrollLineInput } from './line.js';
 import { min, roundDong, sum, toNumber } from './rational.js';
 import { settingFor } from './settings.js';
@@ -87,6 +87,19 @@ function kpiPercentText({ line, input, config }: Ctx): string {
   return `${word}${days} ÷ ${count(input.income.norm)}${tail} = ${pct(line.cells.kpiPercent)}`;
 }
 
+/** (20): KPI × (19), or 0 with the reason when (19) is under the department's threshold (chốt 30/11/2026). */
+function kpiBonusCell({ input, line, config }: Ctx): PayrollCellExplain {
+  const { cells, income } = line;
+  const rule = config.rules.commissionThreshold;
+  const head = `KPI ${dong(input.income.kpiAmount)} × ${pct(cells.kpiPercent)}`;
+  if (!isCommissionDepartment(input.income.department, rule)) return cell(`${head} = ${dong(cells.kpiBonus)}`);
+  const ref = refOf(config, 'quy-tac.nguong-hoa-hong', `${pct(rule.threshold)} · ${rule.departments.join(', ')}`);
+  const hold = income.commissionHold;
+  if (!hold) return cell(`${head} = ${dong(cells.kpiBonus)}`, [ref]);
+  const why = `${pct(cells.kpiPercent)} chưa đạt ngưỡng ${pct(hold.threshold)} (${hold.department}) → 0`;
+  return cell(`${head}: ${why}`, [ref]);
+}
+
 function overtimeText({ line, config }: Ctx): string {
   const { weekdayHours, restDays, holidayDays, sundayInPaid = 0 } = line.overtime;
   if (weekdayHours + restDays + holidayDays + sundayInPaid === 0) return 'Không có làm thêm = 0';
@@ -136,7 +149,7 @@ function incomeCells(ctx: Ctx): PayrollCellExplains {
     paidDays: { ...cell(`${count(income.paidDays)} công hưởng lương, từ bản chốt Chấm công`), fromTimesheet: true },
     dailyRate: cell(dailyRateText(ctx), [probation, components]),
     kpiPercent: cell(kpiPercentText(ctx), [refOf(config, 'quy-tac.kpi-theo-khoi', kpiRuleOf(input.income.block, config) === 'formula' ? 'theo công thức' : 'HR gõ'), probation]),
-    kpiBonus: cell(`KPI ${dong(input.income.kpiAmount)} × ${pct(cells.kpiPercent)} = ${dong(cells.kpiBonus)}`),
+    kpiBonus: kpiBonusCell(ctx),
     otherIncome: cell(otherIncomeText(others, leave, dong(cells.otherIncome))),
     overtimeHours: cell(`HR gõ ${count(line.overtime.weekdayHours)} giờ`),
     restDays: { ...cell(`${count(line.overtime.restDays)} công làm ngày nghỉ, từ bản chốt Chấm công`), fromTimesheet: true },

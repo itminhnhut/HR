@@ -10,7 +10,8 @@ import { LIST } from '../profiles/profileTestData';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2026-11-08T03:00:00.000Z'));
+  // 26/11: the T11 period (26/10–25/11) has just ended, so Lương opens on T11.
+  vi.setSystemTime(new Date('2026-11-26T03:00:00.000Z'));
 });
 
 afterEach(() => {
@@ -107,7 +108,7 @@ const saved = (input: { key: string; from: string; value?: unknown; employeeId?:
 const items = () => screen.getAllByRole('button', { expanded: false }).map((b) => b.textContent ?? '');
 
 describe('the Cấu hình tab', () => {
-  it('L-L05: should open on the current pay month and say which dates it reads', async () => {
+  it('L-L05: should open on the pay month whose period ended last and say which dates it reads', async () => {
     // Arrange
     const read = answerReads();
 
