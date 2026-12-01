@@ -1,6 +1,6 @@
 import type { PayrollMonthDto, PayrollRetroCauseDto, PayrollRetroItemDto } from '@careers/shared';
 import { ArrowRightLeft, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { errorMessage } from '../parts';
 import { OUTLINE } from '../timesheet/gridParts';
@@ -151,7 +151,7 @@ export function RetroPanel({ month, isSaving, error, onApply }: RetroPanelProps)
   };
   const total = items.reduce((sum, item) => sum + item.amount, 0);
   return (
-    <section aria-label="Truy lĩnh, truy thu" className="ts-card flex flex-col gap-2 p-3">
+    <section id={RETRO_ANCHOR} aria-label="Truy lĩnh, truy thu" className="ts-card flex flex-col gap-2 scroll-mt-4 p-3">
       <h2 className="m-0 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-900">
         <ArrowRightLeft className="size-4 shrink-0" />
         {`Truy lĩnh / truy thu từ tháng đã duyệt: ${items.length} khoản, thực nhận ${signedMoney(total)}`}
@@ -227,8 +227,20 @@ export function RetroPanel({ month, isSaving, error, onApply }: RetroPanelProps)
 }
 
 /** On the page: the note of an approved month whose numbers differ now, and the list of the receiving month. */
+/** The list's place on the page: a link from Rà soát ends in "#truy-linh" and lands on it. */
+const RETRO_ANCHOR = 'truy-linh';
+
+function useScrollToRetro(hasItems: boolean) {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash !== `#${RETRO_ANCHOR}` || !hasItems) return;
+    document.getElementById(RETRO_ANCHOR)?.scrollIntoView?.({ block: 'start' });
+  }, [hash, hasItems]);
+}
+
 export function RetroSection({ month }: { month: PayrollMonthDto }) {
   const save = useSaveRetro(month.monthKey);
+  useScrollToRetro((month.retro ?? []).length > 0);
   const out = month.retroOut;
   return (
     <>

@@ -25,6 +25,7 @@ const APPROVED: Partial<PayrollMonthDto> = {
   approval: { no: 1, at: '2026-11-05T09:20:00.000Z', by: 'Phòng Nhân sự' },
 };
 
+const BACK = `quay-lai=${encodeURIComponent('/hr/luong?ky=2026-10&rs=1')}`;
 const header = () => screen.getByRole('region', { name: 'Trạng thái tháng' });
 const button = (name: RegExp | string) => within(header()).queryByRole('button', { name });
 
@@ -119,7 +120,7 @@ describe('the month status and its buttons', () => {
 });
 
 describe('Duyệt', () => {
-  it('L-M01: should keep "Duyệt" in the dialog off until the red warnings are marked "Đã xem", then approve', async () => {
+  it('L-M01: should keep "Duyệt" in the dialog off until HR says they saw the tasks left, then approve', async () => {
     // Arrange
     spyOnApi('hrMe').mockResolvedValue(ME);
     spyOnApi('hrPayrollMonth').mockResolvedValue(month({ review: [RED, YELLOW] }));
@@ -137,12 +138,14 @@ describe('Duyệt', () => {
       '/hr/luong/cau-hinh?ky=2026-10&muc=quy-tac&khoa=quy-tac.ngay-chi-tra',
     );
     expect(within(dialog).getByRole('button', { name: 'Mở Rà soát ›' })).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Đã xem 1 cảnh báo đỏ/ }));
+    expect(within(dialog).getByText('Còn 1 việc chưa làm')).toBeTruthy();
+    expect(within(dialog).getByText('Tháng đầu dùng web: kiểm tra lại bảng chấm công đã chốt')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Tôi đã xem, vẫn duyệt' }));
     fireEvent.click(confirm);
 
     // Assert
     expect(wasDisabled).toBe(true);
-    expect(within(dialog).getByText('1 đỏ · 1 vàng')).toBeTruthy();
+    expect(dialog.textContent).not.toMatch(/đỏ|vàng/);
     await waitFor(() => expect(approve).toHaveBeenCalledWith(2026, 10, { acknowledgedRed: true }));
     expect(await screen.findByText('Đã duyệt lần 1 · 16:20 05/11 · bởi Phòng Nhân sự')).toBeTruthy();
   });
@@ -229,28 +232,29 @@ describe('Đã chuyển khoản', () => {
 });
 
 describe('Rà soát', () => {
-  it('L-L19: should list the warnings with their count, red first, each row linking to the person', async () => {
+  it('L-L19: should list what is left to do first, then what to look at, each opening the place that fixes it', async () => {
     // Arrange
     spyOnApi('hrMe').mockResolvedValue(ME);
     spyOnApi('hrPayrollMonth').mockResolvedValue(month({ review: [RED, YELLOW] }));
     open('/hr/luong?ky=2026-10');
+    // F06: what to do and what to look at are counted apart on the button.
+    const chips = await within(await screen.findByRole('region', { name: 'Trạng thái tháng' })).findByRole('button', {
+      name: /Rà soát/,
+    });
 
     // Act
-    fireEvent.click(await screen.findByRole('button', { name: /Rà soát/ }));
+    fireEvent.click(chips);
     const dialog = await screen.findByRole('dialog');
-    const items = within(dialog)
-      .getAllByRole('listitem')
-      .map((li) => li.textContent);
-    fireEvent.click(within(dialog).getByRole('link', { name: /NV J/ }));
+    const todo = within(dialog).getByRole('region', { name: 'Cần làm trước khi duyệt' });
+    const check = within(dialog).getByRole('region', { name: 'Nên kiểm tra' });
+    fireEvent.click(within(check).getByRole('link', { name: /Xem dòng lương/ }));
 
     // Assert
-    // F06: red and yellow are counted apart on the button.
-    const chips = within(header()).getByRole('button', { name: /Rà soát/ });
-    expect(within(chips).getByTitle(/1 cảnh báo đỏ/).textContent).toBe('1');
-    expect(within(chips).getByTitle(/1 cảnh báo vàng/).textContent).toBe('1');
-    expect(items[0]).toContain('xác nhận lại lần chốt kỳ công');
-    expect(items[1]).toContain('% KPI gõ 0%');
-    await waitFor(() => expect(address()).toBe('/hr/luong?ky=2026-10&nv=nv-j'));
+    expect(within(chips).getByTitle('1 việc cần làm trước khi duyệt').textContent).toBe('1');
+    expect(within(chips).getByTitle('1 mục nên kiểm tra').textContent).toBe('1');
+    expect(todo.textContent).toContain('Tháng đầu dùng web: kiểm tra lại bảng chấm công đã chốt');
+    expect(check.textContent).toContain('NV J: % KPI gõ tay 0% khác số web tính 53,18%');
+    await waitFor(() => expect(address()).toBe(`/hr/luong?ky=2026-10&nv=nv-j&tinh=kpiPercent&nguoi=nv-j&${BACK}`));
   });
 
   it("should link a Khối warning to the person's form in Chấm công → Nhân viên", async () => {
@@ -273,10 +277,12 @@ describe('Rà soát', () => {
 
     // Act
     fireEvent.click(await screen.findByRole('button', { name: /Rà soát/ }));
-    const link = within(await screen.findByRole('dialog')).getByRole('link', { name: /NV J/ });
+    const dialog = await screen.findByRole('dialog');
+    const link = within(dialog).getByRole('link', { name: /Chọn khối/ });
 
     // Assert
-    expect(link.getAttribute('href')).toBe('/hr/cham-cong/nhan-vien?nv=nv-j&khoi=none');
+    expect(within(dialog).getByText('NV J chưa có khối (BO hay KD)')).toBeTruthy();
+    expect(link.getAttribute('href')).toBe(`/hr/cham-cong/nhan-vien?nv=nv-j&khoi=none&${BACK}`);
   });
 
   it('should say an open month of the tax year and a typed leave payout in plain words', async () => {
@@ -305,11 +311,19 @@ describe('Rà soát', () => {
     const dialog = await screen.findByRole('dialog');
 
     // Assert
-    expect(within(dialog).getByText('Tháng 9 chưa duyệt — số cộng dồn năm đang lấy bản nháp')).toBeTruthy();
-    expect(within(dialog).getByText('Cả tháng')).toBeTruthy();
-    const link = within(dialog).getByRole('link', { name: /Tiền phép chưa nghỉ gõ 500.000 thấp hơn số tính/ });
-    expect(link.getAttribute('href')).toBe('/hr/luong?ky=2026-10&nv=nv-j');
-    expect(dialog.textContent).not.toMatch(/year-open-month|leave-payout-typed/);
+    expect(within(dialog).getByText('Tháng 9 chưa duyệt')).toBeTruthy();
+    expect(
+      within(dialog)
+        .getByRole('link', { name: /Mở tháng 9/ })
+        .getAttribute('href'),
+    ).toBe(`/hr/luong?ky=2026-09&${BACK}`);
+    expect(
+      within(dialog).getByText('Tiền phép chưa nghỉ của NV J đang gõ tay 500.000đ (web tính 1.050.000đ)'),
+    ).toBeTruthy();
+    const link = within(dialog).getByRole('link', { name: /Xem tiền phép/ });
+    expect(link.getAttribute('href')).toBe(`/hr/luong?ky=2026-10&nv=nv-j&${BACK}`);
+    expect(within(dialog).getByRole('button', { name: 'Căn cứ' }).getAttribute('title')).toContain('BLLĐ Đ.113 k3');
+    expect(dialog.textContent).not.toMatch(/year-open-month|leave-payout-typed|BLLĐ/);
   });
 
   it('should say there is nothing to review on a clean month', async () => {
@@ -322,6 +336,8 @@ describe('Rà soát', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Rà soát/ }));
 
     // Assert
-    expect(within(await screen.findByRole('dialog')).getByText('Không có cảnh báo nào.')).toBeTruthy();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Không có gì cần làm hay cần kiểm tra.')).toBeTruthy();
+    expect(within(dialog).getByText('Xong hết, có thể Duyệt')).toBeTruthy();
   });
 });

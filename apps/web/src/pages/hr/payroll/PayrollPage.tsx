@@ -41,6 +41,7 @@ import { usePayrollMonth } from './queries';
 import { PayslipsTab } from './payslips/PayslipsTab';
 import { PayslipTabCount } from './payslips/PayslipTabCount';
 import { usePayrollAddress } from './usePayrollAddress';
+import { ReturnToReview } from '../ReturnToReview';
 
 /** Lương (spec 11.1): one header, six tabs, one filter bar; the pay month and the filters stay in the address. */
 
@@ -216,6 +217,7 @@ function PayrollBody({ tab }: { tab: Tab }) {
             month={sheet.data}
             today={address.today}
             isLevels={address.isLevels}
+            part={address.profilePart}
             onClose={address.closeProfile}
           />
         )}
@@ -308,6 +310,7 @@ export function PayrollPage() {
               )
             }
           />
+          <ReturnToReview />
           {body()}
         </div>
       </div>

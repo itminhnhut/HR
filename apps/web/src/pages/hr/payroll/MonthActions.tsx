@@ -9,22 +9,17 @@ import {
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useId, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { api, type PayrollMonthDto } from '../../../api';
 import { OUTLINE, WithReason } from '../timesheet/gridParts';
 import { BulkInputsButton } from './BulkInputs';
 import { ApproveDialog, PaidDialog, ReopenDialog } from './monthDialogs';
-import {
-  dayMonthOf,
-  monthActions,
-  monthStatusLabel,
-  payDateLink,
-  reviewCounts,
-  type MonthAction,
-} from './monthActionsModel';
+import { dayMonthOf, monthActions, monthStatusLabel, payDateLink, type MonthAction } from './monthActionsModel';
 import { usePayrollAction } from './queries';
+import { reviewTally } from './reviewModel';
 import { ReviewPanel } from './ReviewPanel';
 
 /** The month in the header (spec 11.1, 11.2): status chip, pay date, Rà soát, and the buttons the state allows. */
@@ -104,26 +99,20 @@ function ActionButton({
 }
 
 function ReviewButton({ month, onClick }: { month: PayrollMonthDto; onClick: () => void }) {
-  const counts = reviewCounts(month.review);
+  const tally = reviewTally(month.review);
   const chip = 'rounded-full px-1.5 text-xs font-semibold';
   return (
     <button type="button" onClick={onClick} className={OUTLINE}>
       <CheckCircle2 className="size-4 text-blue-600" />
       Rà soát
-      {counts.red > 0 && (
-        <span
-          title={`${counts.red} cảnh báo đỏ: phải tích "Đã xem" khi Duyệt`}
-          className={`${chip} bg-red-100 text-red-800`}
-        >
-          {counts.red}
+      {tally.todo > 0 && (
+        <span title={`${tally.todo} việc cần làm trước khi duyệt`} className={`${chip} bg-red-100 text-red-800`}>
+          {tally.todo}
         </span>
       )}
-      {counts.yellow > 0 && (
-        <span
-          title={`${counts.yellow} cảnh báo vàng: nên xem, không chặn`}
-          className={`${chip} bg-amber-100 text-amber-900`}
-        >
-          {counts.yellow}
+      {tally.check > 0 && (
+        <span title={`${tally.check} mục nên kiểm tra`} className={`${chip} bg-amber-100 text-amber-900`}>
+          {tally.check}
         </span>
       )}
     </button>
@@ -131,6 +120,20 @@ function ReviewButton({ month, onClick }: { month: PayrollMonthDto; onClick: () 
 }
 
 type Open = 'review' | MonthAction | null;
+
+/** Data older than this is read again when Rà soát opens: HR may have fixed things elsewhere meanwhile. */
+const FRESH_MS = 5_000;
+
+function useFreshReview(month: PayrollMonthDto, isOpen: boolean) {
+  const qc = useQueryClient();
+  const { year, month: m } = month;
+  useEffect(() => {
+    if (!isOpen) return;
+    const key = ['hr', 'payroll', 'month', year, m];
+    const at = qc.getQueryState(key)?.dataUpdatedAt ?? 0;
+    if (Date.now() - at > FRESH_MS) void qc.invalidateQueries({ queryKey: key });
+  }, [qc, year, m, isOpen]);
+}
 
 function useMonthActions(month: PayrollMonthDto, onDone: () => void) {
   const choice = { year: month.year, month: month.month };
@@ -167,7 +170,15 @@ export interface MonthActionsProps {
 export function MonthActions({ month, approver, canApprove, search }: MonthActionsProps) {
   // Tổng quan links to the warnings: `rs=1` opens Rà soát over the grid; closing takes it off the address.
   const [params, setParams] = useSearchParams();
-  const [open, setOpen] = useState<Open>(() => (params.get('rs') === '1' ? 'review' : null));
+  const isAsked = params.get('rs') === '1';
+  const [open, setOpen] = useState<Open>(() => (isAsked ? 'review' : null));
+  // "Quay lại Rà soát lương" from a drawer over the grid adds `rs=1` again while this header stays on screen.
+  const [wasAsked, setWasAsked] = useState(isAsked);
+  if (isAsked !== wasAsked) {
+    setWasAsked(isAsked);
+    if (isAsked) setOpen('review');
+  }
+  useFreshReview(month, open === 'review');
   const close = () => {
     setOpen(null);
     if (!params.has('rs')) return;
@@ -187,14 +198,22 @@ export function MonthActions({ month, approver, canApprove, search }: MonthActio
   };
   const { state } = actions;
   const common = { month, onClose: close };
+  const buttons = monthActions(month, canApprove);
+  const canApproveNow = buttons.some((b) => b.action === 'approve' && b.disabledReason === null);
   return (
     <>
       {month.status !== 'waiting' && <ReviewButton month={month} onClick={() => show('review')} />}
       <BulkInputsButton month={month} search={search} />
-      {monthActions(month, canApprove).map(({ action, disabledReason }) => (
+      {buttons.map(({ action, disabledReason }) => (
         <ActionButton key={action} action={action} reason={disabledReason} onClick={() => show(action)} />
       ))}
-      <ReviewPanel open={open === 'review'} month={month} search={search} onClose={close} />
+      <ReviewPanel
+        open={open === 'review'}
+        month={month}
+        search={search}
+        onClose={close}
+        onApprove={canApproveNow ? () => show('approve') : undefined}
+      />
       {open === 'approve' && (
         <ApproveDialog
           open
