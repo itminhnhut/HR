@@ -1,7 +1,7 @@
-import type { ReviewItem } from '@careers/shared';
-import { CheckCircle2, ChevronRight, CircleAlert, TriangleAlert } from 'lucide-react';
-import { useRef } from 'react';
-import { Link } from 'react-router';
+import { CheckCircle2, ShieldCheck } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import type { PayrollMonthDto } from '../../../api';
 import {
   Dialog,
@@ -10,191 +10,178 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../../vendor/shadcn-grid/components/ui/dialog';
-import { reviewHint, reviewRows, reviewTarget, type ReviewRow, type ReviewTarget } from './reviewModel';
+import { reviewSections, type ReviewSections, type ReviewTask } from './reviewModel';
+import { EditFor } from './reviewEditors';
+import { PRIMARY_BUTTON, SectionTitle, Task, type RenderEdit } from './reviewParts';
+import { DateTable, KpiList } from './reviewTodoParts';
 
-/** Rà soát (spec 11.3): the engine's warnings for the month, red first; each one opens the place that fixes it. */
+/**
+ * Rà soát (spec 11.3) as a to-do list for the HR person: what is left before Duyệt, with a bar; what to look at; and,
+ * folded away, what is only news. Dates and % KPI are dealt with right here; the rest opens the place that fixes it.
+ */
 
-const LEVELS = [
-  { level: 'red', title: 'Đỏ: phải tích "Đã xem" khi Duyệt', icon: CircleAlert, tone: 'text-red-600' },
-  { level: 'yellow', title: 'Vàng: nên xem, không chặn', icon: TriangleAlert, tone: 'text-amber-600' },
-] as const;
+const monthName = (m: PayrollMonthDto) => `T${m.month}/${m.year}`;
 
-/** The warning, and under it what to do about it when the warning does not say (F07). */
-function Words({ message, code }: { message: string; code: string }) {
-  const hint = reviewHint(code);
+/** Coming back from another tab or window to an open Rà soát reads the month again. */
+function useFreshOnFocus(month: PayrollMonthDto, isOpen: boolean) {
+  const qc = useQueryClient();
+  const { year, month: m } = month;
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const fresh = () => void qc.invalidateQueries({ queryKey: ['hr', 'payroll', 'month', year, m] });
+    window.addEventListener('focus', fresh);
+    return () => window.removeEventListener('focus', fresh);
+  }, [qc, year, m, isOpen]);
+}
+
+/** "còn N việc" and how far along: the bar starts from the most tasks seen since Rà soát was opened. */
+function Progress({ month, open, onApprove }: { month: PayrollMonthDto; open: number; onApprove?: () => void }) {
+  const [start, setStart] = useState(open);
+  if (open > start) setStart(open);
+  const done = start - open;
+  if (open === 0) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-green-200 bg-green-50 px-3 py-2">
+        <CheckCircle2 aria-hidden="true" className="size-5 shrink-0 text-green-700" />
+        <span className="flex-1 text-sm font-semibold text-green-900">Xong hết, có thể Duyệt</span>
+        {onApprove && (
+          <button type="button" onClick={onApprove} className={PRIMARY_BUTTON}>
+            <ShieldCheck aria-hidden="true" className="size-4" />
+            Duyệt
+          </button>
+        )}
+      </div>
+    );
+  }
   return (
-    <span className="flex min-w-0 flex-1 flex-col">
-      <span>{message}</span>
-      {hint && <span className="text-xs text-slate-500">{hint}</span>}
-    </span>
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-semibold text-slate-800">
+        {`Trước khi duyệt lương ${monthName(month)}: còn ${open} việc`}
+      </span>
+      <div
+        role="progressbar"
+        aria-label="Đã làm"
+        aria-valuemin={0}
+        aria-valuemax={start}
+        aria-valuenow={done}
+        className="h-1.5 overflow-hidden rounded-full bg-slate-200"
+      >
+        <div className="h-full rounded-full bg-green-600" style={{ width: `${start ? (done / start) * 100 : 0}%` }} />
+      </div>
+    </div>
   );
 }
 
-const GO = 'inline-flex shrink-0 items-center gap-0.5 text-xs font-medium whitespace-nowrap text-blue-700';
-
-/** One yellow warning several people share: one row, the people behind it on a click (F06). */
-function Group({
-  row,
-  nameOf,
-  targetOf,
-  onClose,
-}: {
-  row: Extract<ReviewRow, { kind: 'group' }>;
-  nameOf: (employeeId: string) => string;
-  targetOf: (item: ReviewItem) => ReviewTarget | null;
+interface TaskProps {
+  month: PayrollMonthDto;
+  canEdit: boolean;
   onClose: () => void;
-}) {
-  return (
-    <li className="border-b last:border-b-0">
-      <details className="group">
-        <summary className={`${ROW} cursor-pointer list-none hover:bg-slate-50`}>
-          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-slate-500 group-open:rotate-90" />
-          <Words message={row.message} code={row.code} />
-          <span className="shrink-0 rounded-full bg-amber-100 px-2 text-xs font-semibold text-amber-900">
-            {`${row.items.length} người`}
-          </span>
-        </summary>
-        <ul className="m-0 flex list-none flex-col p-0 pb-1 pl-8">
-          {row.items.map((item) => {
-            const target = targetOf(item);
-            const name = nameOf(item.employeeId ?? '');
-            return (
-              <li key={item.employeeId} className="text-sm">
-                {target ? (
-                  <Link
-                    to={target.to}
-                    onClick={onClose}
-                    className="flex min-h-9 items-center gap-2 px-2 text-slate-800 no-underline hover:bg-slate-50"
-                  >
-                    <span className="flex-1 font-medium">{name}</span>
-                    <span className={GO}>
-                      {target.words}
-                      <ChevronRight aria-hidden="true" className="size-3.5" />
-                    </span>
-                  </Link>
-                ) : (
-                  <span className="flex min-h-9 items-center px-2">{name}</span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </details>
-    </li>
-  );
 }
 
-const ROW = 'flex min-h-11 items-center gap-x-2 px-2 py-1.5 text-sm text-slate-800 max-sm:flex-wrap';
+/** The forms in place on a draft month; an approved month shows the links only. */
+const editsOf = ({ canEdit, month }: TaskProps): RenderEdit | undefined =>
+  canEdit ? (person) => <EditFor person={person} month={month} /> : undefined;
 
-function Item({
-  item,
-  who,
-  target,
-  onClose,
-}: {
-  item: ReviewItem;
-  who: string | null;
-  /** Where the warning is fixed; null: nothing to open. */
-  target: ReviewTarget | null;
-  onClose: () => void;
-}) {
-  const body = (
+function TodoTask({ task, ...p }: TaskProps & { task: ReviewTask }) {
+  if (task.kind === 'dates') return <DateTable task={task} {...p} />;
+  if (task.kind === 'kpi') return <KpiList task={task} {...p} />;
+  return <Task task={task} onClose={p.onClose} renderEdit={editsOf(p)} />;
+}
+
+const LIST = 'm-0 flex list-none flex-col gap-2 p-0';
+
+function Sections({ sections, ...p }: TaskProps & { sections: ReviewSections }) {
+  const { todo, check, info } = sections;
+  return (
     <>
-      {item.employeeId ? (
-        <span className="shrink-0 font-semibold max-sm:w-full">{who ?? item.employeeId}</span>
-      ) : (
-        <span className="shrink-0 rounded bg-slate-100 px-1.5 text-xs font-semibold text-slate-600">Cả tháng</span>
+      {todo.length > 0 && (
+        <section aria-label="Cần làm trước khi duyệt" className="flex flex-col gap-2">
+          <SectionTitle tone="todo">Cần làm trước khi duyệt</SectionTitle>
+          <ul className={LIST}>
+            {todo.map((task) => (
+              <TodoTask key={task.key} task={task} {...p} />
+            ))}
+          </ul>
+        </section>
       )}
-      <Words message={item.message} code={item.code} />
+      {check.length > 0 && (
+        <section aria-label="Nên kiểm tra" className="flex flex-col gap-2">
+          <SectionTitle tone="check">Nên kiểm tra</SectionTitle>
+          <ul className={LIST}>
+            {check.map((task) => (
+              <Task key={task.key} task={task} onClose={p.onClose} renderEdit={editsOf(p)} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {info.length > 0 && (
+        <section aria-label="Thông tin, không cần làm gì" className="flex flex-col gap-2">
+          <details className="group/info flex flex-col gap-2">
+            <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 sm:min-h-9">
+              <SectionTitle tone="info">Thông tin, không cần làm gì</SectionTitle>
+              <span className="text-sm text-blue-700 group-open/info:hidden">{`Xem ${info.length} thông tin`}</span>
+              <span className="hidden text-sm text-blue-700 group-open/info:inline">Ẩn</span>
+            </summary>
+            <ul className={`${LIST} mt-2`}>
+              {info.map((task) => (
+                <Task key={task.key} task={task} onClose={p.onClose} renderEdit={editsOf(p)} />
+              ))}
+            </ul>
+          </details>
+        </section>
+      )}
     </>
   );
-  if (!target) return <li className={`border-b last:border-b-0 ${ROW}`}>{body}</li>;
-  return (
-    <li className="border-b last:border-b-0">
-      <Link to={target.to} onClick={onClose} className={`${ROW} no-underline hover:bg-slate-50`}>
-        {body}
-        <span className={GO}>
-          {target.words}
-          <ChevronRight aria-hidden="true" className="size-3.5" />
-        </span>
-      </Link>
-    </li>
-  );
 }
 
-export function ReviewPanel({
-  open,
-  month,
-  search,
-  onClose,
-}: {
+interface ReviewPanelProps {
   open: boolean;
   month: PayrollMonthDto;
   search: string;
   onClose: () => void;
-}) {
+  /** Opens Duyệt; left out when the month cannot be approved now. */
+  onApprove?: () => void;
+}
+
+export function ReviewPanel({ open, month, search, onClose, onApprove }: ReviewPanelProps) {
   const close = useRef<HTMLButtonElement>(null);
-  const names = new Map(month.lines.map((l) => [l.employeeId, `${l.fullName} · ${l.code}`]));
-  const targetOf = (item: ReviewItem) =>
-    reviewTarget(item, {
-      monthKey: month.monthKey,
-      search,
-      block: month.lines.find((l) => l.employeeId === item.employeeId)?.block ?? null,
-    });
+  const sections = reviewSections(month.review, {
+    monthKey: month.monthKey,
+    search,
+    lines: month.lines,
+    components: month.components,
+  });
+  useFreshOnFocus(month, open);
+  const isDraft = month.status === 'draft';
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent initialFocus={close} className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{`Rà soát T${month.month}/${month.year}`}</DialogTitle>
+      <DialogContent
+        initialFocus={close}
+        className="top-0! right-0! left-auto! flex h-dvh max-h-dvh! w-full max-w-3xl! translate-x-0! translate-y-0! flex-col gap-0 rounded-none! p-0 sm:rounded-l-xl!"
+      >
+        <DialogHeader className="m-0! gap-3! border-b px-4! py-3! pr-14!">
+          <DialogTitle>{`Rà soát ${monthName(month)}`}</DialogTitle>
+          <DialogPrimitive.Description className="sr-only">
+            Những việc cần làm trước khi duyệt lương
+          </DialogPrimitive.Description>
+          {isDraft && <Progress month={month} open={sections.openCount} onApprove={onApprove} />}
         </DialogHeader>
-        {month.review.length === 0 ? (
-          <p className="m-0 flex items-center gap-2 text-sm text-green-700">
-            <CheckCircle2 className="size-4" />
-            Không có cảnh báo nào.
-          </p>
-        ) : (
-          <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
-            {LEVELS.map(({ level, title, icon: Mark, tone }) => {
-              const items = month.review.filter((i) => i.level === level);
-              if (items.length === 0) return null;
-              return (
-                <section key={level} aria-label={title} className="flex flex-col">
-                  <h3 className="sticky top-0 m-0 flex items-center gap-1.5 bg-white py-1 text-xs font-semibold text-slate-600">
-                    <Mark className={`size-4 shrink-0 ${tone}`} />
-                    {`${title} (${items.length})`}
-                  </h3>
-                  <ul className="m-0 flex list-none flex-col p-0">
-                    {reviewRows(items).map((row, i) =>
-                      row.kind === 'group' ? (
-                        <Group
-                          key={`${row.code}-${i}`}
-                          row={row}
-                          nameOf={(id) => names.get(id) ?? id}
-                          targetOf={targetOf}
-                          onClose={onClose}
-                        />
-                      ) : (
-                        <Item
-                          key={`${row.item.code}-${row.item.employeeId ?? ''}-${i}`}
-                          item={row.item}
-                          who={row.item.employeeId ? (names.get(row.item.employeeId) ?? null) : null}
-                          target={targetOf(row.item)}
-                          onClose={onClose}
-                        />
-                      ),
-                    )}
-                  </ul>
-                </section>
-              );
-            })}
-          </div>
-        )}
-        <DialogFooter>
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto bg-slate-50 px-4 py-4">
+          {month.review.length === 0 ? (
+            <p className="m-0 flex items-center gap-2 text-sm text-green-700">
+              <CheckCircle2 aria-hidden="true" className="size-4" />
+              Không có gì cần làm hay cần kiểm tra.
+            </p>
+          ) : (
+            <Sections sections={sections} month={month} canEdit={isDraft} onClose={onClose} />
+          )}
+        </div>
+        <DialogFooter className="m-0! rounded-none! px-4! py-3!">
           <button
             ref={close}
             type="button"
             onClick={onClose}
-            className="ts-field rounded-md border bg-white px-4 text-sm font-medium hover:bg-slate-50"
+            className="ts-field min-h-11 rounded-md border bg-white px-4 text-sm font-medium hover:bg-slate-50 sm:min-h-9"
           >
             Đóng
           </button>

@@ -18,6 +18,7 @@ import { ConfigTab, showWhenOffScreen } from './ConfigTab';
 import { LogTab } from './LogTab';
 import { SheetSkeleton } from './skeletons';
 import './timesheet.css';
+import { ReturnToReview } from '../ReturnToReview';
 
 const BASE = '/hr/cham-cong';
 const TABS: { id: 'grid' | 'leave' | 'company-leave' | 'people' | 'settings' | 'log'; label: string; icon: LucideIcon; path: string }[] = [
@@ -114,6 +115,7 @@ export function TimesheetPage() {
             </nav>
             <div ref={setSlot} className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0" />
           </div>
+          <ReturnToReview />
           {tab?.id === 'grid' && <SheetTab slot={slot} />}
           {tab?.id === 'leave' && <LeaveTab />}
           {tab?.id === 'company-leave' && <CompanyLeaveTab />}

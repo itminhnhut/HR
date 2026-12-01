@@ -23,6 +23,7 @@ import { PeopleFilterBar, PeopleSearch } from './PeopleFilterBar';
 import { employmentNow, filterPeople, hasLeftBy, startFiltersOf, type PeopleFilters } from './peopleFilters';
 import { useDepartments, useEmployees, useRegions, useStaffKinds } from './queries';
 import { TabSkeleton } from './skeletons';
+import { ReturnToReview } from '../ReturnToReview';
 
 type Form = { code: string; fullName: string; department: string; title: string; regionId: string; staffKindId: string; joinedOn: string; officialOn: string; leftOn: string; openingLeave: string; block: string; email: string; isBlockTouched: boolean; joinedOnConfirmed: boolean; officialOnConfirmed: boolean; leftOnConfirmed: boolean };
 
@@ -172,7 +173,7 @@ function PersonDialog({ open, editing, people, regions, departments, kinds, onCl
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-xl">
-        <DialogHeader><DialogTitle>{editing ? `Sửa ${editing.fullName}` : 'Thêm nhân viên'}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{editing ? `Sửa ${editing.fullName}` : 'Thêm nhân viên'}</DialogTitle><ReturnToReview /></DialogHeader>
         <div ref={box}><PersonFields form={form} set={set} errors={errors} placeholder={placeholder} departments={departments} kinds={kinds} regions={regions} isNew={!editing} /></div>
         <p className="m-0 text-xs text-slate-500">Ngoài khoảng ngày vào và ngày nghỉ việc, bảng công tự xám và không tính công.</p>
         {save.isError && Object.keys(errors).length === 0 && <p role="alert" className="m-0 text-sm text-red-600">{errorMessage(save.error)}</p>}

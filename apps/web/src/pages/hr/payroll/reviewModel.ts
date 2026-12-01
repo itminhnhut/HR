@@ -1,128 +1,240 @@
 import type { ReviewItem } from '@careers/shared';
-import { blockLink, FILTER_PARAMS, isBlockReview } from './payrollModel';
+import { editOf, type ReviewEdit } from './reviewEdits';
+import { kindWords, LAW } from './reviewKinds';
+import { reviewAddress, reviewTarget, withReturn, type ReviewTarget } from './reviewTargets';
 
-/**
- * Rà soát without React (spec 11.3): where each warning is fixed. A warning about a number opens the person's row
- * on the grid; one about a date, a contract or an account opens the screen that edits it, and the words at the end
- * of the row say which.
- */
+export { reviewTarget, type ReviewContext, type ReviewTarget } from './reviewTargets';
 
-export interface ReviewTarget {
-  to: string;
-  /** "Sửa ở Chấm công": where the click goes, in HR's words. */
-  words: string;
+/** The three parts of Rà soát for the one HR person: what to do before Duyệt, what to look at, what is only news. */
+export type ReviewSection = 'todo' | 'check' | 'info';
+
+/** Red warnings must be dealt with before Duyệt; a yellow one is to look at, unless it is only news. */
+export const sectionOf = (item: Pick<ReviewItem, 'level' | 'code'>): ReviewSection =>
+  item.level === 'red' ? 'todo' : kindWords(item.code).section;
+
+export interface ReviewPerson {
+  employeeId: string;
+  name: string;
+  /** What is wrong for this person, in plain words. */
+  text: string;
+  target: ReviewTarget | null;
+  /** The engine's words when they cite the law, for a small "?"; null otherwise. */
+  law: string | null;
+  /** The fix right here on a draft month; null: the link fixes it. */
+  edit: ReviewEdit | null;
 }
 
-export interface ReviewContext {
-  monthKey: string;
-  /** The page's own search: the month and the filters stay when the link stays on Bảng lương. */
-  search: string;
-  /** The person's block on the month's line (a Khối warning). */
+export type DateField = 'joinedOn' | 'officialOn' | 'leftOn';
+
+/** One date HR has to confirm: the person, which date, the day as "dd/mm/yyyy" and as ISO. */
+export interface DateTask extends ReviewPerson {
+  field: DateField;
+  label: string;
+  day: string;
+  iso: string;
+}
+
+export type ReviewTask =
+  | { kind: 'dates'; key: string; title: string; rows: DateTask[] }
+  | { kind: 'kpi'; key: string; title: string; people: ReviewPerson[] }
+  | {
+      kind: 'one';
+      key: string;
+      text: string;
+      target: ReviewTarget | null;
+      law: string | null;
+      /** The one person the warning is about; null for the whole month. */
+      person: ReviewPerson | null;
+    }
+  | {
+      kind: 'group';
+      key: string;
+      title: string;
+      people: ReviewPerson[];
+      /** Where all of them are fixed at once; null: each person's own link. */
+      target: ReviewTarget | null;
+      /** The people's words differ, so each name shows its own. */
+      showsText: boolean;
+    };
+
+export interface ReviewSections {
+  todo: ReviewTask[];
+  check: ReviewTask[];
+  info: ReviewTask[];
+  /** Warnings still to deal with before Duyệt: one per date, per % KPI, per other red warning. */
+  openCount: number;
+  checkCount: number;
+}
+
+export interface ReviewLine {
+  employeeId: string;
+  fullName: string;
+  code: string;
   block: string | null;
 }
 
-const AT_TIMESHEET = 'Sửa ở Chấm công';
-const AT_PROFILE = 'Sửa ở Hồ sơ lương';
-const AT_CONFIG = 'Xem ở Cấu hình';
-const AT_GRID = 'Xem trên lưới';
+export interface SectionsContext {
+  monthKey: string;
+  search: string;
+  lines: readonly ReviewLine[];
+  /** The month's pay components, for a warning that names one. */
+  components?: readonly { id: string; name: string }[];
+}
 
-/** Fixed in the person's Hồ sơ lương: the account, the tax commitments. */
-const PROFILE_CODES = new Set([
-  'missing-bank-account',
-  'missing-profile',
-  'commitment-expired',
-  'commitment-exceeds',
-  'probation-no-commitment',
-]);
-/** Fixed on the person's pay levels (contract type, probation days, the dates of a level). */
-const LEVEL_CODES = new Set([
-  'default-official-contract',
-  'missing-contract',
-  'unknown-contract',
-  'profile-gap',
-  'probation-too-long',
-]);
+/** Names only; two people with the same name keep their code to tell them apart. */
+export function namesOf(lines: readonly ReviewLine[]): Map<string, string> {
+  const count = (name: string) => lines.filter((l) => l.fullName === name).length;
+  return new Map(lines.map((l) => [l.employeeId, count(l.fullName) > 1 ? `${l.fullName} (${l.code})` : l.fullName]));
+}
 
-const gridSearch = (search: string, change: (next: URLSearchParams) => void) => {
-  const next = new URLSearchParams(search);
-  next.delete('rs');
-  change(next);
-  return `/hr/luong?${next.toString()}`;
+const DATE_LABELS: Readonly<Record<string, { field: DateField; label: string }>> = {
+  'Ngày vào': { field: 'joinedOn', label: 'Vào làm' },
+  'Ngày chính thức': { field: 'officialOn', label: 'Chính thức' },
+  'Ngày nghỉ': { field: 'leftOn', label: 'Nghỉ việc' },
 };
 
-/** The grid showing only this person, keeping the month. */
-const rowLink = (search: string, employeeId: string) =>
-  gridSearch(search, (next) => next.set(FILTER_PARAMS.people, employeeId));
+/** "Ngày vào 26/10/2026 chưa được HR xác nhận" → which date and the day; null for words it does not know. */
+export function dateOf(message: string): Pick<DateTask, 'field' | 'label' | 'day' | 'iso'> | null {
+  const found = /^(Ngày vào|Ngày chính thức|Ngày nghỉ) (\d{2})\/(\d{2})\/(\d{4})/.exec(message);
+  const kind = found ? DATE_LABELS[found[1] ?? ''] : undefined;
+  if (!found || !kind) return null;
+  const [, , d, m, y] = found;
+  return { ...kind, day: `${d}/${m}/${y}`, iso: `${y}-${m}-${d}` };
+}
 
-/** The person's Hồ sơ lương open over the grid; `isLevels` opens it on the pay levels of the month. */
-const profileLink = (search: string, employeeId: string, isLevels: boolean) =>
-  gridSearch(search, (next) => {
-    next.set('hs', employeeId);
-    if (isLevels) next.set('phan', 'muc');
-    else next.delete('phan');
-  });
-
-const configAt = (monthKey: string, group: string, key?: string) =>
-  `/hr/luong/cau-hinh?ky=${monthKey}&muc=${group}${key ? `&khoa=${encodeURIComponent(key)}` : ''}`;
-
-function monthTarget(code: string, monthKey: string): ReviewTarget | null {
-  if (code === 'closing-unconfirmed') return { to: `/hr/cham-cong?ky=${monthKey}`, words: 'Mở Chấm công' };
-  if (code === 'block-from-person') return { to: '/hr/cham-cong/nhan-vien', words: 'Mở Chấm công' };
-  if (code === 'checklist-pending') return { to: `/hr/luong/ho-so?ky=${monthKey}`, words: 'Mở Hồ sơ lương' };
-  if (code === 'union-fund-off') return { to: configAt(monthKey, 'bao-hiem', 'tuy-chon.d03'), words: AT_CONFIG };
-  if (code === 'contract-commitment') return { to: configAt(monthKey, 'loai-hd'), words: AT_CONFIG };
+/** The button that fixes every person of a group at once, with the way back to Rà soát. */
+function groupTarget(code: string, context: SectionsContext): ReviewTarget | null {
+  const back = reviewAddress(context.search);
+  const ky = context.monthKey;
+  if (code === 'missing-bank-account')
+    return withReturn({ to: `/hr/luong/ho-so?ky=${ky}`, words: 'Mở Hồ sơ lương' }, back);
+  if (code === 'missing-payslip-email')
+    return withReturn({ to: '/hr/cham-cong/nhan-vien', words: 'Mở Chấm công' }, back);
   return null;
 }
 
-/** Where a warning is fixed; null for a month-wide one with nothing to open. */
-export function reviewTarget(item: ReviewItem, context: ReviewContext): ReviewTarget | null {
-  const { employeeId, code } = item;
-  if (!employeeId) return monthTarget(code, context.monthKey);
-  if (isBlockReview(code)) return { to: blockLink({ employeeId, block: context.block }), words: AT_TIMESHEET };
-  if (code === 'unconfirmed-date' || code === 'missing-payslip-email') {
-    return { to: `/hr/cham-cong/nhan-vien?nv=${encodeURIComponent(employeeId)}`, words: AT_TIMESHEET };
-  }
-  if (LEVEL_CODES.has(code)) return { to: profileLink(context.search, employeeId, true), words: AT_PROFILE };
-  if (PROFILE_CODES.has(code)) return { to: profileLink(context.search, employeeId, false), words: AT_PROFILE };
-  return { to: rowLink(context.search, employeeId), words: AT_GRID };
+type Person = ReviewPerson & { item: ReviewItem };
+
+/** Where a warning is fixed, under the words of its own button. */
+function targetOf(item: ReviewItem, context: SectionsContext): ReviewTarget | null {
+  const line = context.lines.find((l) => l.employeeId === item.employeeId);
+  const found = reviewTarget(item, { ...context, block: line?.block ?? null });
+  if (!found) return null;
+  const words = kindWords(item.code).button;
+  return withReturn(words ? { ...found, words } : found, reviewAddress(context.search));
 }
 
-/** One line of Rà soát: a warning, or the same yellow warning of several people folded into one (F06). */
-export type ReviewRow =
-  { kind: 'one'; item: ReviewItem } | { kind: 'group'; code: string; message: string; items: ReviewItem[] };
+const lawOf = (item: ReviewItem) => (LAW.test(item.message) ? item.message : null);
 
-const sameWarning = (a: ReviewItem, b: ReviewItem) => a.code === b.code && a.message === b.message;
+function personOf(item: ReviewItem, context: SectionsContext, names: Map<string, string>): Person {
+  const employeeId = item.employeeId ?? '';
+  const name = names.get(employeeId) ?? 'Không rõ tên';
+  return {
+    item,
+    employeeId,
+    name,
+    text: kindWords(item.code).say(item.message, name, context.monthKey),
+    target: targetOf(item, context),
+    law: lawOf(item),
+    edit: editOf(item),
+  };
+}
 
-/**
- * The warnings as HR reads them: a yellow warning that several people share word for word is one row with the
- * people behind it, where the first of them stood; red ones are never folded.
- */
-export function reviewRows(items: readonly ReviewItem[]): ReviewRow[] {
-  const canFold = (i: ReviewItem) => i.level === 'yellow' && i.employeeId !== null;
-  return items.flatMap<ReviewRow>((item, index) => {
-    if (!canFold(item)) return [{ kind: 'one', item }];
-    const same = items.filter((other) => canFold(other) && sameWarning(other, item));
-    if (same.length < 2) return [{ kind: 'one', item }];
-    const isFirst = items.findIndex((other) => canFold(other) && sameWarning(other, item)) === index;
-    return isFirst ? [{ kind: 'group', code: item.code, message: item.message, items: same }] : [];
+const bare = ({ item: _item, ...person }: Person): ReviewPerson => person;
+
+/** Several people with the same warning: one card, the names under it. */
+function groupOf(code: string, people: readonly Person[], context: SectionsContext): ReviewTask {
+  const words = kindWords(code);
+  const [first] = people;
+  return {
+    kind: 'group',
+    key: code,
+    title: words.title(first?.item.message ?? '', people.length),
+    people: people.map(bare),
+    target: groupTarget(code, context),
+    showsText: new Set(people.map((p) => words.say(p.item.message, '', context.monthKey))).size > 1,
+  };
+}
+
+/** One task per kind of warning: one sentence for one person or the whole month, a card for several people. */
+function tasksOf(items: readonly ReviewItem[], context: SectionsContext, names: Map<string, string>): ReviewTask[] {
+  const codes = [...new Set(items.map((i) => i.code))];
+  return codes.flatMap<ReviewTask>((code) => {
+    const same = items.filter((i) => i.code === code);
+    const people = same.filter((i) => i.employeeId !== null).map((i) => personOf(i, context, names));
+    const sentences = same
+      .filter((i) => i.employeeId === null)
+      .map<ReviewTask>((item, n) => ({
+        kind: 'one',
+        key: `${code}-${n}`,
+        text: kindWords(code).say(item.message, '', context.monthKey),
+        target: targetOf(item, context),
+        law: lawOf(item),
+        person: null,
+      }));
+    const [first] = people;
+    if (!first) return sentences;
+    if (people.length > 1) return [...sentences, groupOf(code, people, context)];
+    const one: ReviewTask = {
+      kind: 'one',
+      key: code,
+      text: first.text,
+      target: first.target,
+      law: first.law,
+      person: bare(first),
+    };
+    return [...sentences, one];
   });
 }
 
-/** What to do about a warning, in one small sentence under it (F07); null when the warning says it already. */
-const HINTS: Readonly<Record<string, string>> = {
-  'insurance-provisional':
-    'Không cần làm gì bây giờ. Sau khi chốt kỳ công tháng sau, web tự tính lại; có chênh sẽ vào Truy lĩnh / truy thu.',
-  'closing-unconfirmed': 'Mở Chấm công, xem lại bảng công kỳ này rồi tích Đã xem khi Duyệt.',
-  'unconfirmed-date': 'Mở Chấm công › Nhân viên, kiểm tra ngày này, tích "Đã kiểm tra, ngày này đúng" rồi Lưu.',
-  'missing-bank-account':
-    'Thêm ở Hồ sơ lương › Tài khoản. Không ảnh hưởng số tiền, chỉ thiếu trên Excel và phiếu lương.',
-  'missing-payslip-email':
-    'Nhập ở Chấm công › Nhân viên, ô Email nhận phiếu lương. Không ảnh hưởng số tiền, chỉ là chưa gửi được phiếu lương.',
-  'block-from-person':
-    'Không cần làm gì nếu khối ở Chấm công › Nhân viên đã đúng. Lần chốt công sau sẽ ghi khối theo từng kỳ.',
-  'leave-overdrawn': 'Chỉ để biết: ngày công (17) đã trừ phần này.',
-  'union-fund-off': 'Đang làm như file tháng 10. Muốn đổi: Cấu hình › Bảo hiểm.',
-  'contract-commitment': 'Đang làm như file tháng 10. Muốn đổi: Cấu hình › Loại HĐ.',
-};
+const distinctPeople = (rows: readonly ReviewPerson[]) => new Set(rows.map((r) => r.employeeId)).size;
 
-export const reviewHint = (code: string): string | null => HINTS[code] ?? null;
+/** The dates to confirm and the % KPI to type, each one table; the other red warnings after them. */
+function todoTasks(items: readonly ReviewItem[], context: SectionsContext, names: Map<string, string>): ReviewTask[] {
+  const dates = items.flatMap((item) => {
+    const date = item.code === 'unconfirmed-date' && item.employeeId ? dateOf(item.message) : null;
+    return date ? [{ ...bare(personOf(item, context, names)), ...date }] : [];
+  });
+  const isDate = (item: ReviewItem) => item.code === 'unconfirmed-date' && !!item.employeeId && !!dateOf(item.message);
+  const kpi = items
+    .filter((i) => i.code === 'kpi-missing' && i.employeeId)
+    .map((i) => bare(personOf(i, context, names)));
+  const rest = items.filter((i) => !isDate(i) && !(i.code === 'kpi-missing' && i.employeeId));
+  return [
+    ...(dates.length > 0
+      ? [{ kind: 'dates' as const, key: 'dates', title: `Xác nhận ngày (${distinctPeople(dates)} người)`, rows: dates }]
+      : []),
+    ...(kpi.length > 0
+      ? [{ kind: 'kpi' as const, key: 'kpi', title: `Điền % KPI (${kpi.length} người)`, people: kpi }]
+      : []),
+    ...tasksOf(rest, context, names),
+  ];
+}
+
+/** Rà soát as a to-do list: every warning lands in exactly one of the three parts, in plain words. */
+export function reviewSections(items: readonly ReviewItem[], context: SectionsContext): ReviewSections {
+  const names = namesOf(context.lines);
+  const of = (section: ReviewSection) => items.filter((i) => sectionOf(i) === section);
+  const todo = of('todo');
+  const check = of('check');
+  return {
+    todo: todoTasks(todo, context, names),
+    check: tasksOf(check, context, names),
+    info: tasksOf(of('info'), context, names),
+    openCount: todo.length,
+    checkCount: check.length,
+  };
+}
+
+/** The counts on the Rà soát button: still to do before Duyệt, and to look at. */
+export function reviewTally(items: readonly ReviewItem[]): { todo: number; check: number } {
+  return {
+    todo: items.filter((i) => sectionOf(i) === 'todo').length,
+    check: items.filter((i) => sectionOf(i) === 'check').length,
+  };
+}
+
+/** One line per task, for the list in Duyệt. */
+export function taskLine(task: ReviewTask): string {
+  return task.kind === 'one' ? task.text : task.title;
+}

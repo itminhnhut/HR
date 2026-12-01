@@ -19,6 +19,7 @@ import { CommitmentsSection, DependantsSection, RecurringSection } from './profi
 import { drawerContextOf } from './profiles/GridProfileDrawer';
 import { LevelSection } from './profiles/LevelSection';
 import { useProfile, useProfiles } from './profiles/profileQueries';
+import { ReturnToReview } from '../ReturnToReview';
 
 /**
  * One computed number of Bảng lương, opened over the grid (`?tinh=&nguoi=`): how it is computed with the row's
@@ -244,6 +245,7 @@ export function CellSourceDrawer(p: {
           <DialogPrimitive.Description className="sr-only">
             Cách tính, cấu hình và hồ sơ của ô này
           </DialogPrimitive.Description>
+          <ReturnToReview className="mt-2" />
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {lock && (

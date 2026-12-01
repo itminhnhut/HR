@@ -14,7 +14,8 @@ import { Input } from '../../../vendor/shadcn-grid/components/ui/input';
 import { errorMessage } from '../parts';
 import { DateField } from '../timesheet/DateField';
 import { Field } from '../timesheet/dialogs';
-import { canApproveNow, dayMonthOf, payDateLink, reviewCounts, timeAndDay } from './monthActionsModel';
+import { canApproveNow, dayMonthOf, payDateLink, timeAndDay } from './monthActionsModel';
+import { reviewSections, taskLine } from './reviewModel';
 
 /** The three month dialogs of spec 11.4: Duyệt, Mở lại, Đã chuyển khoản. Each one says what it is about to change. */
 
@@ -101,7 +102,45 @@ function Shell({
   );
 }
 
-/** Duyệt (L-M01): who, how much, which warnings are left; red ones need "Đã xem" first. */
+/** The tasks of Rà soát not done yet: Duyệt still goes ahead once HR says so (the server asks for it). */
+function OpenTasks(p: {
+  count: number;
+  lines: readonly string[];
+  isChecked: boolean;
+  onCheck: (checked: boolean) => void;
+  onReview: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <span className="font-semibold">{`Còn ${p.count} việc chưa làm`}</span>
+        <button
+          type="button"
+          onClick={p.onReview}
+          className="min-h-11 border-0 bg-transparent p-0 text-sm font-semibold whitespace-nowrap text-red-900 underline underline-offset-2 sm:min-h-9"
+        >
+          Mở Rà soát ›
+        </button>
+      </div>
+      <ul className="m-0 list-disc pl-5">
+        {p.lines.map((line, i) => (
+          <li key={`${i}-${line}`}>{line}</li>
+        ))}
+      </ul>
+      <label className="flex min-h-11 items-center gap-2 font-medium">
+        <input
+          type="checkbox"
+          checked={p.isChecked}
+          onChange={(e) => p.onCheck(e.target.checked)}
+          className="size-4 accent-red-600"
+        />
+        Tôi đã xem, vẫn duyệt
+      </label>
+    </div>
+  );
+}
+
+/** Duyệt (L-M01): who, how much, what is left in Rà soát; tasks not done need "Tôi đã xem, vẫn duyệt" first. */
 export function ApproveDialog({
   open,
   month,
@@ -118,7 +157,12 @@ export function ApproveDialog({
   onReview: () => void;
 }) {
   const [hasSeenRed, setHasSeenRed] = useState(false);
-  const counts = reviewCounts(month.review);
+  const sections = reviewSections(month.review, {
+    monthKey: month.monthKey,
+    search: '',
+    lines: month.lines,
+    components: month.components,
+  });
   const isReady = canApproveNow(month.review, hasSeenRed);
   return (
     <Shell open={open} title={`Duyệt bảng lương ${monthName(month)}`} onClose={onClose}>
@@ -126,7 +170,8 @@ export function ApproveDialog({
         <>
           <Facts>
             <Fact label="Số người">{month.lines.length}</Fact>
-            <Fact label="Cảnh báo còn lại">{`${counts.red} đỏ · ${counts.yellow} vàng`}</Fact>
+            <Fact label="Việc chưa làm">{sections.openCount}</Fact>
+            <Fact label="Nên kiểm tra">{sections.checkCount}</Fact>
             <Fact label="Tổng thực nhận">{dong(month.totals.netPay)}</Fact>
             <Fact label="Tổng chi phí">{dong(month.totals.totalCost)}</Fact>
             <Fact label="Ngày chi trả">
@@ -145,25 +190,14 @@ export function ApproveDialog({
             Duyệt xong, số của tháng này được khoá lại và không tự đổi nữa. Muốn sửa: bấm Mở lại, hoặc để web tự tính
             Truy lĩnh / truy thu vào tháng sau.
           </p>
-          {counts.red > 0 && (
-            <div className="flex min-h-11 flex-wrap items-center gap-x-3 rounded-md border border-red-200 bg-red-50 px-3 text-sm font-medium text-red-900">
-              <label className="flex min-h-11 flex-1 items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={hasSeenRed}
-                  onChange={(e) => setHasSeenRed(e.target.checked)}
-                  className="size-4 accent-red-600"
-                />
-                {`Đã xem ${counts.red} cảnh báo đỏ ở Rà soát`}
-              </label>
-              <button
-                type="button"
-                onClick={onReview}
-                className="min-h-9 border-0 bg-transparent p-0 text-sm font-semibold whitespace-nowrap text-red-900 underline underline-offset-2"
-              >
-                Mở Rà soát ›
-              </button>
-            </div>
+          {sections.openCount > 0 && (
+            <OpenTasks
+              count={sections.openCount}
+              lines={sections.todo.map(taskLine)}
+              isChecked={hasSeenRed}
+              onCheck={setHasSeenRed}
+              onReview={onReview}
+            />
           )}
           <Failure error={error} />
           <Footer cancel={cancel} onCancel={onClose}>

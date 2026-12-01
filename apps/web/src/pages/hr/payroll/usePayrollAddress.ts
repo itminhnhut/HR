@@ -47,6 +47,8 @@ export function usePayrollAddress() {
     /** Hồ sơ lương open over the grid (`hs`), on the pay levels with `phan=muc`. */
     profileId: params.get('hs'),
     isLevels: params.get('phan') === 'muc',
+    /** The part of Hồ sơ lương a link opens it on (`phan=cam-ket`, `ngan-hang`…), or null. */
+    profilePart: params.get('phan'),
     /** One computed cell's sources open over the grid (`tinh` the cell, `nguoi` the person). */
     sourceCell: isCellKey(cell) ? cell : null,
     sourcePerson: params.get('nguoi'),

@@ -15,6 +15,7 @@ import { BankSection, OpeningSection } from './MoneySections';
 import { CHECK_ITEMS, checkValueWords, monthWords, showDay, type ProfileRow } from './profileModel';
 import { Section, SourceTag } from './profileParts';
 import { useProfile, useProfileSave } from './profileQueries';
+import { ReturnToReview } from '../../ReturnToReview';
 
 /** One person's Hồ sơ lương (spec 11.5): what Chấm công knows, what is still open, and every part HR enters. */
 
@@ -366,6 +367,7 @@ export function ProfileDrawer({
           <DialogPrimitive.Description className="sr-only">
             Mức lương, người phụ thuộc, cam kết, khoản định kỳ, số dư đầu năm, ngân hàng
           </DialogPrimitive.Description>
+          <ReturnToReview className="mt-2" />
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <Body employeeId={employeeId} row={row} context={context} onClose={onClose} />

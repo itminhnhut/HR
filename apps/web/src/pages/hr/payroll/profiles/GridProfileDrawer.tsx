@@ -2,7 +2,7 @@ import { DEFAULT_COMPONENTS, DEFAULT_CONTRACT_TYPES } from '@careers/shared';
 import { useMemo } from 'react';
 import type { PayrollMonthDto } from '../../../../api';
 import { useEmployees, useRegions } from '../../timesheet/queries';
-import { ProfileDrawer, type DrawerContext } from './ProfileDrawer';
+import { isProfilePart, ProfileDrawer, type DrawerContext } from './ProfileDrawer';
 import { payrollMonthOf, profileRowsOf } from './profileModel';
 import { useChecklist, useProfiles } from './profileQueries';
 
@@ -38,12 +38,15 @@ export function GridProfileDrawer({
   month,
   today,
   isLevels,
+  part = null,
   onClose,
 }: {
   employeeId: string;
   month: PayrollMonthDto;
   today: string;
   isLevels: boolean;
+  /** The part to bring into view (`phan=`), such as the tax commitments from Rà soát. */
+  part?: string | null;
   onClose: () => void;
 }) {
   const list = useProfiles();
@@ -62,6 +65,7 @@ export function GridProfileDrawer({
     today,
     levelsOf: isLevels ? month.monthKey : null,
     regions: regions.data,
+    focus: isProfilePart(part) ? { part, isAdding: false } : null,
   });
   return <ProfileDrawer key={employeeId} employeeId={employeeId} row={row} context={context} onClose={onClose} />;
 }
