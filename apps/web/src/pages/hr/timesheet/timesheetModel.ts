@@ -206,6 +206,8 @@ export interface TimesheetProblem {
   employeeId: string;
   columnId: string;
   text: string;
+  /** The day the problem sits on (dd/mm), when it is one cell of the sheet. */
+  day?: string;
   /** For a problem that lives on the Nghỉ tab: the absence to open there, and the year of the list that holds it. */
   absence?: { absenceId: string; year: number };
 }
@@ -222,24 +224,36 @@ function missingHolidays(dto: TimesheetDto, days: readonly DayColumn[]): Timeshe
   return days.flatMap((d) => {
     const fixed = FIXED_HOLIDAYS.find((h) => d.iso.endsWith(`-${h.monthDay}`));
     if (!fixed || dto.holidays.some((h) => h.day === d.iso || h.name.endsWith(fixed.name))) return [];
-    return [{ id: `f${d.iso}`, group: 'Cần xử lý' as const, kind: 'missingHoliday' as const, employeeId: first.employeeId, columnId: d.key, text: `Chưa nhập ngày lễ ${d.label}: ${fixed.name}` }];
+    return [{ id: `f${d.iso}`, group: 'Cần xử lý' as const, kind: 'missingHoliday' as const, employeeId: first.employeeId, columnId: d.key, day: d.label, text: `Chưa nhập ngày lễ ${d.label} (${fixed.name})` }];
   });
 }
 
-function restDayProblems(name: string, employeeId: string, grid: GridRow): TimesheetProblem[] {
+/** The rest days of the period someone has a mark on: the first is the cell to open. */
+function markedDays(row: TimesheetRowDto, days: readonly DayColumn[], isRestDay: (d: DayColumn) => boolean): DayColumn[] {
+  return days.filter((d) => isRestDay(d) && !!row.cells[d.iso]?.entered);
+}
+
+function restDayProblems(dto: TimesheetDto, days: readonly DayColumn[], row: TimesheetRowDto, grid: GridRow): TimesheetProblem[] {
   const out: TimesheetProblem[] = [];
+  const { fullName: name, employeeId } = row;
   const base = { employeeId, group: 'Cần xem' as const };
+  const isHoliday = (d: DayColumn) => dto.holidays.some((h) => h.day === d.iso);
+  const holidays = markedDays(row, days, isHoliday);
+  const holiday = holidays[0] ?? days.find(isHoliday);
+  const sunday = markedDays(row, days, (d) => d.weekday === 'CN')[0];
   if (Number(grid.lamLe) > 0) {
-    out.push({ ...base, id: `h${employeeId}`, kind: 'holidayWork', columnId: 'lamLe', text: `${name}: đi làm ${balance(grid.lamLe)} ngày lễ, lương làm lễ tính riêng` });
+    const named = holidays.length > 0 ? holidays.map((d) => d.label).join(', ') : (holiday?.label ?? '');
+    out.push({ ...base, id: `h${employeeId}`, kind: 'holidayWork', columnId: holiday?.key ?? 'lamLe', day: holiday?.label, text: `${name} có chấm đi làm ngày lễ ${named}` });
   }
   if (Number(grid.phepCong) > 0) {
-    out.push({ ...base, id: `t${employeeId}`, kind: 'probationLeave', columnId: 'tonCuoi', text: `${name}: lên chính thức, cộng ${balance(grid.phepCong)} ngày phép của thời gian thử việc` });
+    out.push({ ...base, id: `t${employeeId}`, kind: 'probationLeave', columnId: 'tonCuoi', text: `${name} lên chính thức, được cộng ${balance(grid.phepCong)} ngày phép của thời gian thử việc` });
   }
   if (Number(grid.lamCN) > 0) {
-    out.push({ ...base, id: `c${employeeId}`, kind: 'sundayWork', columnId: 'lamCN', text: `${name}: làm ${balance(grid.lamCN)} ngày Chủ nhật, lương tính riêng` });
+    out.push({ ...base, id: `c${employeeId}`, kind: 'sundayWork', columnId: sunday?.key ?? 'lamCN', day: sunday?.label, text: `${name} đi làm ${balance(grid.lamCN)} ngày Chủ nhật, lương tính riêng` });
   }
   if (Number(grid.ot) > 0 && Number(grid.le) >= Number(grid.ot)) {
-    out.push({ ...base, id: `v${employeeId}`, kind: 'holidayOvertime', columnId: 'ot', text: `${name}: OT ${balance(grid.ot)} có thể chỉ do ngày lễ, không phải làm thêm` });
+    const when = holiday ? `ngày ${holiday.label} là ngày lễ` : 'trong kỳ có ngày lễ';
+    out.push({ ...base, id: `v${employeeId}`, kind: 'holidayOvertime', columnId: holiday?.key ?? 'ot', day: holiday?.label, text: `${name}: ${when} nên có thể bị tính là làm thêm. Không đi làm thì sửa ô này.` });
   }
   return out;
 }
@@ -254,8 +268,14 @@ function missingPapers(dto: TimesheetDto, days: readonly DayColumn[], absences: 
     seen.add(a.id);
     const start = a.from < dto.from ? dto.from : a.from;
     const span = a.to !== a.from ? `${dayMonth(a.from)}–${dayMonth(a.to)}` : dayMonth(a.from);
-    return [{ id: `g${a.id}`, group: 'Cần xem' as const, kind: 'paper' as const, employeeId: a.employeeId, columnId: days.find((d) => d.iso === start)?.key ?? days[0]?.key ?? '', text: `${a.fullName}: ${a.label} ${span}`, absence: { absenceId: a.id, year: Number(a.from.slice(0, 4)) } }];
+    return [{ id: `g${a.id}`, group: 'Cần xem' as const, kind: 'paper' as const, employeeId: a.employeeId, columnId: days.find((d) => d.iso === start)?.key ?? days[0]?.key ?? '', text: `${a.fullName} nghỉ ${a.label} ${span}, chưa có giấy tờ`, absence: { absenceId: a.id, year: Number(a.from.slice(0, 4)) } }];
   });
+}
+
+/** The Saturday to open: the next one still empty, else the last empty one so far. */
+function saturdayToOpen(usable: readonly DayColumn[], grid: GridRow, today: string): DayColumn | undefined {
+  const empty = usable.filter((d) => !grid[d.key]);
+  return empty.find((d) => d.iso >= today) ?? empty.filter((d) => d.iso <= today).at(-1) ?? usable.filter((d) => d.iso <= today).at(-1);
 }
 
 /** What needs a look before closing. A Saturday only counts once the remaining ones can no longer make the norm. */
@@ -275,21 +295,22 @@ export function findProblems(dto: TimesheetDto, days: readonly DayColumn[], rows
     const isFullPeriod = usable.length === saturdays.length;
     const isAwayAllPeriod = days.filter((d) => !d.isWeekend).every((d) => AWAY.includes(row.cells[d.iso]?.entered ?? null));
     if (isFullPeriod && !isAwayAllPeriod && done + left < need) {
-      out.push({ ...base, id: `t${row.employeeId}`, group: 'Cần xử lý', kind: 'saturday', columnId: usable.filter((d) => d.iso <= dto.today).at(-1)?.key ?? days[0]?.key ?? '', text: `${row.fullName}: ${done}/${need} thứ Bảy, không còn đủ ngày để đạt định mức` });
+      const open = saturdayToOpen(usable, grid, dto.today);
+      out.push({ ...base, id: `t${row.employeeId}`, group: 'Cần xử lý', kind: 'saturday', columnId: open?.key ?? days[0]?.key ?? '', day: open?.label, text: `${row.fullName} mới đi ${done}/${need} thứ Bảy, chưa đủ định mức` });
     }
     if (Number(grid.phepVuot) > 0) {
-      out.push({ ...base, id: `p${row.employeeId}`, group: 'Cần xử lý', kind: 'leave', columnId: 'nghiPhep', text: `${row.fullName}: nghỉ ${balance(grid.nghiPhep)} ngày phép, vượt ${balance(grid.phepVuot)} ngày, phần vượt không được trả lương` });
+      out.push({ ...base, id: `p${row.employeeId}`, group: 'Cần xử lý', kind: 'leave', columnId: 'nghiPhep', text: `${row.fullName} nghỉ ${balance(grid.nghiPhep)} ngày phép, vượt ${balance(grid.phepVuot)} ngày — phần vượt không được trả lương` });
     }
     if (row.leftOn && row.leftOn <= dto.to && Number(grid.tonCuoi) > 0) {
-      out.push({ ...base, id: `n${row.employeeId}`, group: 'Cần xử lý', kind: 'left', columnId: 'tonCuoi', text: `${row.fullName}: nghỉ việc ${dayMonth(row.leftOn)}, còn ${balance(grid.tonCuoi)} ngày phép cần thanh toán` });
+      out.push({ ...base, id: `n${row.employeeId}`, group: 'Cần xử lý', kind: 'left', columnId: 'tonCuoi', text: `${row.fullName} nghỉ việc ${dayMonth(row.leftOn)}, còn ${balance(grid.tonCuoi)} ngày phép cần thanh toán` });
     }
-    out.push(...restDayProblems(row.fullName, row.employeeId, grid));
+    out.push(...restDayProblems(dto, days, row, grid));
     if (row.officialOn && row.officialOn > dto.from && row.officialOn <= dto.to) {
       const totals = rowTotals(dto, row, days);
       const codes = days.map((d) => codeOn(dto, row, d.iso, row.cells[d.iso]?.entered ?? null));
       const leavePaid = totals.leave - totals.leaveOverdrawn;
       const { before, after } = paidBySegment({ days: days.map((d) => d.iso), codes, splitOn: row.officialOn, leavePaid, paid: totals.paid });
-      out.push({ ...base, id: `o${row.employeeId}`, group: 'Cần xem', kind: 'becameOfficial', columnId: 'loai', text: `${row.fullName}: lên chính thức ${dayMonth(row.officialOn)}, ${before} công thử việc, ${after} công chính thức` });
+      out.push({ ...base, id: `o${row.employeeId}`, group: 'Cần xem', kind: 'becameOfficial', columnId: 'loai', text: `${row.fullName} lên chính thức ${dayMonth(row.officialOn)}: ${before} công thử việc, ${after} công chính thức` });
     }
     for (const a of row.adjustments) {
       out.push({ ...base, id: `a${a.id}`, group: 'Cần xem', kind: 'adjustment', columnId: 'huong', text: `${row.fullName}: điều chỉnh ${balance(a.amount)} công (${a.reason})` });

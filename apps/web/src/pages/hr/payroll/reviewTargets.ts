@@ -161,8 +161,14 @@ export function withReturn(target: ReviewTarget, back: string): ReviewTarget {
   return { ...target, to: `${path}${join}${RETURN_PARAM}=${encodeURIComponent(back)}${hash ? `#${hash}` : ''}` };
 }
 
-/** A way back that stays on this site's Lương pages; anything else is ignored. */
+/** A way back that stays on this site's Lương or Chấm công pages; anything else is ignored. */
 export function safeReturn(value: string | null): string | null {
-  if (!value || !value.startsWith('/hr/luong') || value.startsWith('//') || value.includes('\\')) return null;
+  if (
+    !value ||
+    !(value.startsWith('/hr/luong') || value.startsWith('/hr/cham-cong')) ||
+    value.startsWith('//') ||
+    value.includes('\\')
+  )
+    return null;
   return value;
 }

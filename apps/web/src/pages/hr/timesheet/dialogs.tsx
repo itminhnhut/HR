@@ -1,34 +1,9 @@
 import type { TimesheetRowDto } from '@careers/shared';
-import { AlertTriangle, ArrowRight, CalendarDays, Check, CheckCircle2, FileWarning, Flag, Hourglass, Lock, LockOpen, Plane, ShieldCheck, SlidersHorizontal, Sun, Trash2, UserX, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Check, LockOpen, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../../vendor/shadcn-grid/components/ui/dialog';
 import { Input } from '../../../vendor/shadcn-grid/components/ui/input';
 import { errorMessage } from '../parts';
-import type { TimesheetProblem } from './timesheetModel';
-
-type ProblemKind = TimesheetProblem['kind'];
-
-const KINDS: { kind: ProblemKind; label: string; icon: LucideIcon; tone: string }[] = [
-  { kind: 'saturday', label: 'Thiếu thứ Bảy, không đủ định mức', icon: CalendarDays, tone: 'text-amber-600' },
-  { kind: 'leave', label: 'Vượt phép, phần vượt không trả lương', icon: Plane, tone: 'text-sky-600' },
-  { kind: 'left', label: 'Nghỉ việc, còn phép cần thanh toán', icon: UserX, tone: 'text-orange-600' },
-  { kind: 'adjustment', label: 'Có điều chỉnh công', icon: SlidersHorizontal, tone: 'text-red-600' },
-  { kind: 'missingHoliday', label: 'Chưa nhập ngày lễ', icon: Flag, tone: 'text-red-600' },
-  { kind: 'holidayWork', label: 'Đi làm ngày lễ', icon: Flag, tone: 'text-teal-600' },
-  { kind: 'probationLeave', label: 'Cộng phép thời gian thử việc', icon: Hourglass, tone: 'text-amber-600' },
-  { kind: 'sundayWork', label: 'Làm Chủ nhật', icon: Sun, tone: 'text-amber-600' },
-  { kind: 'holidayOvertime', label: 'OT có thể chỉ do ngày lễ', icon: Flag, tone: 'text-blue-600' },
-  { kind: 'becameOfficial', label: 'Lên chính thức trong kỳ', icon: ShieldCheck, tone: 'text-green-600' },
-  { kind: 'paper', label: 'Thiếu giấy tờ kèm đơn nghỉ', icon: FileWarning, tone: 'text-orange-600' },
-];
-
-/** The group title already says what is wrong: the line only needs who and how much. */
-export function shortProblem(problem: TimesheetProblem): string {
-  if (problem.kind === 'saturday') return problem.text.split(', không còn')[0] ?? problem.text;
-  if (problem.kind === 'leave') return problem.text.split(', phần vượt')[0] ?? problem.text;
-  if (problem.kind === 'left') return problem.text.replace(' cần thanh toán', '');
-  return problem.text;
-}
 
 const OUTLINE = 'ts-field rounded-md border bg-white px-4 text-sm font-medium hover:bg-slate-50';
 const PRIMARY = 'ts-field inline-flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 text-sm font-medium text-white disabled:opacity-50';
@@ -53,99 +28,6 @@ export function ConfirmDialog({ open, title, confirmLabel = 'Xoá', isBusy = fal
         <DialogFooter>
           <button ref={cancel} type="button" onClick={onCancel} className={OUTLINE}>Huỷ</button>
           <button type="button" disabled={isBusy} onClick={onConfirm} className="ts-field inline-flex items-center justify-center gap-2 rounded-md bg-red-600 px-4 text-sm font-medium text-white disabled:opacity-50"><Trash2 className="size-4" />{confirmLabel}</button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function ProblemGroup({ problems, kind, onJump }: { problems: readonly TimesheetProblem[]; kind: (typeof KINDS)[number]; onJump: (p: TimesheetProblem) => void }) {
-  const items = problems.filter((p) => p.kind === kind.kind);
-  if (items.length === 0) return null;
-  const Mark = kind.icon;
-  return (
-    <section aria-label={kind.label} className="flex flex-col">
-      <h3 className="sticky top-0 m-0 flex items-center gap-1.5 bg-white py-1 text-xs font-semibold text-slate-600"><Mark className={`size-4 shrink-0 ${kind.tone}`} />{kind.label} ({items.length})</h3>
-      <ul className="m-0 flex list-none flex-col p-0">
-        {items.map((p) => (
-          <li key={p.id} className="border-b last:border-b-0">
-            <button type="button" onClick={() => onJump(p)} className="flex min-h-9 w-full items-center gap-2 px-2 py-1 text-left text-sm hover:bg-slate-50">
-              <span className="flex-1">{shortProblem(p)}</span>
-              <ArrowRight className="size-4 shrink-0 text-blue-600" />
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function ProblemList({ problems, onJump }: { problems: readonly TimesheetProblem[]; onJump: (p: TimesheetProblem) => void }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [hasMore, setHasMore] = useState(false);
-  const measure = () => {
-    const el = box.current;
-    if (el) setHasMore(el.scrollTop + el.clientHeight < el.scrollHeight - 4);
-  };
-  useEffect(measure, [problems]);
-  const must = problems.filter((p) => p.group === 'Cần xử lý').length;
-  return (
-    <>
-      <p className="m-0 text-sm font-medium text-slate-700">Cần xử lý: {must} · Cần xem: {problems.length - must}</p>
-      <div className="relative">
-        <div ref={box} onScroll={measure} className="flex max-h-72 flex-col gap-2 overflow-y-auto">
-          {KINDS.map((kind) => <ProblemGroup key={kind.kind} problems={problems} kind={kind} onJump={onJump} />)}
-        </div>
-        {hasMore && <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-linear-to-t from-white to-transparent" />}
-      </div>
-    </>
-  );
-}
-
-export function ReviewDialog({ open, onClose, problems, onJump, onLock, isBusy, error, closableFrom, isClosed = false }: {
-  open: boolean;
-  /** A closed period: read what it found, nothing left to close. */
-  isClosed?: boolean;
-  /** The period's last day while it is still running: days after today have no attendance yet. */
-  closableFrom: string | null;
-  onClose: () => void;
-  problems: readonly TimesheetProblem[];
-  onJump: (p: TimesheetProblem) => void;
-  onLock: () => void;
-  isBusy: boolean;
-  error: unknown;
-}) {
-  const later = useRef<HTMLButtonElement>(null);
-  return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent initialFocus={later} className="sm:max-w-2xl">
-        <DialogHeader><DialogTitle>{isClosed ? 'Rà soát kỳ đã chốt' : 'Rà soát trước khi chốt kỳ'}</DialogTitle></DialogHeader>
-        {problems.length === 0
-          ? <p className="m-0 flex items-center gap-2 text-sm text-green-700"><CheckCircle2 className="size-4" />Không có gì cần xem.</p>
-          : <ProblemList problems={problems} onJump={onJump} />}
-        {isClosed ? (
-          <p className="m-0 flex items-start gap-2 rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700">
-            <Lock className="mt-0.5 size-4 shrink-0" />
-            Kỳ đã chốt, chỉ xem. Muốn sửa thì Mở lại kỳ.
-          </p>
-        ) : closableFrom ? (
-          <p data-testid="close-wait" className="m-0 flex items-start gap-2 rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-900">
-            <CalendarDays className="mt-0.5 size-4 shrink-0" />
-            Kỳ chưa hết. Chốt được từ {closableFrom}.
-          </p>
-        ) : (
-          <p className="m-0 flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-            Máy tự chấm T2–T6. Kiểm tra đã điền hết người nghỉ trước khi chốt.
-          </p>
-        )}
-        {!!error && <p role="alert" className="m-0 text-sm text-red-600">{errorMessage(error)}</p>}
-        <DialogFooter>
-          <button ref={later} type="button" onClick={onClose} className={OUTLINE}>{isClosed ? 'Đóng' : 'Để sau'}</button>
-          {!isClosed && <button type="button" disabled={isBusy || !!closableFrom} onClick={onLock} className="ts-field inline-flex items-center justify-center gap-2 rounded-md bg-red-600 px-4 text-sm font-medium text-white disabled:opacity-50">
-            <Lock className="size-4" />
-            {isBusy ? 'Đang chốt…' : 'Chốt kỳ'}
-          </button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
