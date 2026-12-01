@@ -10,10 +10,11 @@ import { useDataGrid } from '../../../vendor/shadcn-grid/hooks/use-data-grid';
 import { NotesContext } from '../../../vendor/shadcn-grid/lib/codes';
 import { apiMessage, errorMessage } from '../parts';
 import { EXTRA_COLUMN_KEYS, makeColumns, textWidthsOf } from './columns';
-import { papersLink } from './AbsencePapers';
 import { LeaveChangeDialog } from './LeaveChangeDialog';
 import { dayToOpen } from './openDay';
-import { AdjustDialog, ReopenDialog, ReviewDialog } from './dialogs';
+import { AdjustDialog, ReopenDialog } from './dialogs';
+import { ReturnChip, ReviewDialog } from './ReviewDialog';
+import { isTodo, reviewAction, reviewReturn } from './reviewKinds';
 import { exportTimesheet } from './exportExcel';
 import { scrollGridTo, useGridHeight, useOverLeaveWarning, useQuickCodes, useSheetFilters, type GridTable } from './gridHooks';
 import { describeFailedCells, pinnedColumns } from './gridLayout';
@@ -153,7 +154,8 @@ function useSheetMessages(dto: TimesheetDto, saving: Saving, actions: SheetActio
   return { failure, errors };
 }
 
-function SheetDialogs({ dto, dialog, onDialog, adjustingId, onAdjusting, leaveId, onLeaveId, problems, onJump, actions, closableFrom }: {
+function SheetDialogs({ dto, dialog, onDialog, adjustingId, onAdjusting, leaveId, onLeaveId, problems, onJump, actions, closableFrom, peak }: {
+  peak: number;
   leaveId: string | null;
   onLeaveId: (id: string | null) => void;
   dto: TimesheetDto;
@@ -169,7 +171,7 @@ function SheetDialogs({ dto, dialog, onDialog, adjustingId, onAdjusting, leaveId
   const close = () => onDialog(null);
   return (
     <>
-      <ReviewDialog open={dialog === 'review'} isClosed={dto.status === 'closed'} onClose={close} closableFrom={closableFrom} problems={problems} onJump={onJump} isBusy={actions.close.isPending} error={actions.close.error} onLock={() => actions.close.mutate(undefined, { onSuccess: close })} />
+      <ReviewDialog open={dialog === 'review'} isClosed={dto.status === 'closed'} periodName={`T${dto.month}/${dto.year}`} peak={peak} onClose={close} closableFrom={closableFrom} problems={problems} onJump={onJump} isBusy={actions.close.isPending} error={actions.close.error} onLock={() => actions.close.mutate(undefined, { onSuccess: close })} />
       <ReopenDialog open={dialog === 'reopen'} onClose={close} isBusy={actions.reopen.isPending} error={actions.reopen.error} onReopen={(reason) => actions.reopen.mutate(reason, { onSuccess: close })} />
       <AdjustDialog
         row={dto.rows.find((r) => r.employeeId === adjustingId) ?? null}
@@ -230,13 +232,49 @@ function useDownload(dto: TimesheetDto, days: readonly DayColumn[], notes: Recor
   };
 }
 
+interface TripInput {
+  dto: TimesheetDto;
+  problems: readonly TimesheetProblem[];
+  canEdit: boolean;
+  onDialog: (next: SheetDialog) => void;
+  onAdjust: (employeeId: string) => void;
+  onFocus: (employeeId: string, columnId: string) => void;
+}
+
+/**
+ * A line's button in Rà soát: the dialog closes and HR lands on the place (a cell, Điều chỉnh công, another tab).
+ * On the sheet a chip then brings the list back; another tab carries `?quay-lai=` to this period's Rà soát.
+ */
+function useReviewTrip({ dto, problems, canEdit, onDialog, onAdjust, onFocus }: TripInput) {
+  const navigate = useNavigate();
+  const open = problems.filter(isTodo).length;
+  const [peak, setPeak] = useState(open);
+  if (open > peak) setPeak(open);
+  const [isAway, setIsAway] = useState(false);
+  const jump = (p: TimesheetProblem) => {
+    onDialog(null);
+    const action = reviewAction(p, reviewReturn(dto.year, dto.month));
+    if (action.to) {
+      void navigate(action.to);
+      return;
+    }
+    setIsAway(true);
+    if (action.place === 'adjust' && canEdit) onAdjust(p.employeeId);
+    else onFocus(p.employeeId, action.place === 'adjust' ? 'huong' : p.columnId);
+  };
+  const reopen = () => {
+    setIsAway(false);
+    onDialog('review');
+  };
+  return { open, peak, isAway, jump, reopen };
+}
+
 export function GridTab({ dto, choice, onPeriod, actionsSlot }: Props) {
   const days = useMemo(() => dayColumns(dto), [dto]);
   const rows = useMemo(() => gridRows(dto, days), [dto, days]);
   const notes = useMemo(() => notesOf(dto, days), [dto, days]);
   const periodId = dto.periodId;
   const canEdit = !!periodId && dto.status !== 'closed';
-  const [dialog, setDialog] = useState<SheetDialog>(null);
   const [adjustingId, setAdjustingId] = useState<string | null>(null);
   const [leaveId, setLeaveId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
@@ -252,32 +290,27 @@ export function GridTab({ dto, choice, onPeriod, actionsSlot }: Props) {
   const height = useGridHeight(host, filters.visible.length, rowHeight);
   const scrollTo = (columnId: string, side?: 'center' | 'start') => scrollGridTo(table, host.current?.querySelector<HTMLElement>('[role="grid"]'), columnId, side);
   const [params] = useSearchParams();
+  const [dialog, setDialog] = useState<SheetDialog>(() => (params.get('ra-soat') ? 'review' : null));
   const askedPerson = params.get('nv');
   useOpenOnDay(dayToOpen(days, params.get('ngay'), todayKey), scrollTo, (columnId) => {
     if (askedPerson && dto.rows.some((r) => r.employeeId === askedPerson)) table.setFocusedCell(askedPerson, columnId);
   });
   const absences = useAbsencesBetween(dto.from, dto.to, !!periodId);
   const problems = useMemo(() => (periodId ? findProblems(dto, days, rows, absences) : []), [dto, days, rows, periodId, absences]);
-  const navigate = useNavigate();
   const entered = dto.rows.reduce((n, r) => n + Object.values(r.cells).filter((c) => c.entered).length, 0);
-  const jump = (p: TimesheetProblem) => {
-    setDialog(null);
-    // Papers are kept on the Nghỉ tab: open that absence's Giấy tờ there.
-    if (p.absence) {
-      void navigate(papersLink(p.absence));
-      return;
-    }
+  const focusCell = (employeeId: string, columnId: string) => {
     filters.clear();
     window.setTimeout(() => {
-      table.setFocusedCell(p.employeeId, p.columnId);
-      scrollTo(p.columnId);
+      table.setFocusedCell(employeeId, columnId);
+      scrollTo(columnId);
     }, 250);
   };
+  const trip = useReviewTrip({ dto, problems, canEdit, onDialog: setDialog, onAdjust: setAdjustingId, onFocus: focusCell });
   const download = useDownload(dto, days, notes, adjustmentWords, filters.visible, setNotice);
   const { failure, errors } = useSheetMessages(dto, saving, actions, notice, () => setNotice(''));
   return (
     <NotesContext.Provider value={noteApi}>
-      {actionsSlot && createPortal(<PageActions dto={dto} problems={problems.length} entered={entered} hasPeople={rows.length > 0} onReview={() => setDialog('review')} onReopen={() => setDialog('reopen')} />, actionsSlot)}
+      {actionsSlot && createPortal(<PageActions dto={dto} problems={problems.length} entered={entered} hasPeople={rows.length > 0} onReview={trip.reopen} onReopen={() => setDialog('reopen')} />, actionsSlot)}
       <div className="contents max-md:order-3 max-md:flex max-md:flex-col max-md:gap-2.5">
         <PeriodStrip dto={dto} canEdit={canEdit} saveState={saving.state} onPeriod={onPeriod} onNorm={(regionId, norm) => saving.track(actions.norms.mutateAsync({ [regionId]: norm }))} onNormInvalid={() => setNotice('Định mức phải là số lớn hơn 0.')} />
         <CodeLegend rows={filters.visible} days={days} />
@@ -288,7 +321,8 @@ export function GridTab({ dto, choice, onPeriod, actionsSlot }: Props) {
       {rows.length === 0 ? <NoPeople /> : filters.visible.length === 0 ? <NoMatch onClear={filters.clear} /> : (
         <div ref={host} className="max-md:order-2" onKeyDownCapture={onQuickCode}><DataGrid {...grid} height={height} /></div>
       )}
-      <SheetDialogs dto={dto} dialog={dialog} onDialog={setDialog} adjustingId={adjustingId} onAdjusting={setAdjustingId} leaveId={leaveId} onLeaveId={setLeaveId} problems={problems} onJump={jump} actions={actions} closableFrom={dto.today < dto.to ? dayMonth(dto.to) : null} />
+      <SheetDialogs dto={dto} dialog={dialog} onDialog={setDialog} adjustingId={adjustingId} onAdjusting={setAdjustingId} leaveId={leaveId} onLeaveId={setLeaveId} problems={problems} onJump={trip.jump} peak={trip.peak} actions={actions} closableFrom={dto.today < dto.to ? dayMonth(dto.to) : null} />
+      {trip.isAway && !dialog && !adjustingId && <ReturnChip open={trip.open} onReturn={trip.reopen} />}
     </NotesContext.Provider>
   );
 }

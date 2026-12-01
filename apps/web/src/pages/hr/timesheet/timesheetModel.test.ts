@@ -137,6 +137,21 @@ describe('what to look at before closing', () => {
     expect(problems(sheet([person()], { today: '2026-11-22' })).map((p) => p.kind)).toContain('saturday');
   });
 
+  it('should say how many Saturdays in plain words and open the next empty Saturday', () => {
+    // Arrange
+    const dto = sheet([person()], { today: '2026-11-22' });
+    const days = dayColumns(dto);
+
+    // Act
+    const found = problemsOnly(dto, days, gridRows(dto, days)).find((p) => p.kind === 'saturday');
+    const day = days.find((d) => d.key === found?.columnId);
+
+    // Assert
+    expect(found?.text).toMatch(/^Người A mới đi 0\/\d thứ Bảy, chưa đủ định mức$/);
+    expect(day?.weekday).toBe('T7');
+    expect(found?.day).toBe(day?.label);
+  });
+
   it('should warn about leave beyond the balance', () => {
     // Arrange
     const dto = sheet([person({ leaveOpening: 0, employment: 'probation', cells: { '2026-11-04': { entered: 'P/2', note: null } } })]);
@@ -180,6 +195,21 @@ describe('working on a day of rest', () => {
     // Assert
     expect(rows[0]).toMatchObject({ lamLe: 1, lamCN: 1 });
     expect(kinds).toEqual(expect.arrayContaining(['holidayWork', 'sundayWork']));
+  });
+
+  it('should point a holiday worked and a Sunday worked at the very day, in plain words', () => {
+    // Arrange: 24/11 is the holiday, 08/11 a Sunday
+    const dto = holidaySheet({ '2026-11-24': { entered: '1', note: null }, '2026-11-08': { entered: '1', note: null } });
+    const days = dayColumns(dto);
+
+    // Act
+    const found = findProblems(dto, days, gridRows(dto, days));
+    const holiday = found.find((p) => p.kind === 'holidayWork');
+    const sunday = found.find((p) => p.kind === 'sundayWork');
+
+    // Assert
+    expect(holiday).toMatchObject({ text: 'Người A có chấm đi làm ngày lễ 24/11', day: '24/11', columnId: days.find((d) => d.iso === '2026-11-24')?.key });
+    expect(sunday).toMatchObject({ day: '08/11', columnId: days.find((d) => d.iso === '2026-11-08')?.key });
   });
 
   it('RV2-08: should count rest-day work the way the close stores it, leaving out days after someone left', () => {
@@ -226,7 +256,7 @@ describe('a fixed holiday nobody entered', () => {
     const missing = findProblems(dto, days, gridRows(dto, days)).filter((p) => p.kind === 'missingHoliday');
 
     // Assert
-    expect(missing.map((p) => p.text)).toEqual(['Chưa nhập ngày lễ 24/11: Ngày Văn hoá Việt Nam']);
+    expect(missing.map((p) => p.text)).toEqual(['Chưa nhập ngày lễ 24/11 (Ngày Văn hoá Việt Nam)']);
   });
 
   it('should stay quiet once it is entered, under any name', () => {
@@ -347,7 +377,7 @@ describe('papers missing in the period review', () => {
     // Assert
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ group: 'Cần xem', employeeId: sick.employeeId, absence: { absenceId: 'a1', year: 2026 } });
-    expect(found[0]?.text).toBe('Người A: Ốm có giấy BHXH 03/11–04/11');
+    expect(found[0]?.text).toBe('Người A nghỉ Ốm có giấy BHXH 03/11–04/11, chưa có giấy tờ');
   });
 
   it('TC-GT-62: should leave out absences that have papers, need none, lie outside the period, were typed on the sheet or belong to someone not on it', () => {
